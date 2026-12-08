@@ -469,6 +469,46 @@ export async function sendCardReply(
   return res?.data?.message_id
 }
 
+/** One attempt for an already-authorized proactive send. The caller owns its durable receipt. */
+export async function sendScheduledMarkdownPost(
+  client: Pick<Lark.Client, 'im'>,
+  params: { chatId: string; content: string; uuid: string }
+): Promise<
+  | { status: 'sent'; message_id: string }
+  | { status: 'rejected'; feishuCode: number }
+  | { status: 'delivery_unknown' }
+> {
+  let timeout: ReturnType<typeof setTimeout> | number | undefined
+  try {
+    const request = client.im.v1.message.create({
+      params: { receive_id_type: 'chat_id' },
+      data: {
+        receive_id: params.chatId,
+        msg_type: 'post',
+        content: params.content,
+        uuid: params.uuid
+      }
+    })
+    // The SDK's default HTTP client has no deadline for this request.
+    const deadline = new Promise<undefined>(resolve => {
+      timeout = setTimeout(resolve, 15_000)
+    })
+    const res = await Promise.race([request, deadline])
+    if (typeof res?.code === 'number' && res.code !== 0) {
+      return { status: 'rejected', feishuCode: res.code }
+    }
+    const message_id = res?.data?.message_id
+    if (res?.code === 0 && typeof message_id === 'string' && message_id.length > 0) {
+      return { status: 'sent', message_id }
+    }
+  } catch {
+    // A transport failure can follow acceptance. The durable pending record prevents resending.
+  } finally {
+    clearTimeout(timeout)
+  }
+  return { status: 'delivery_unknown' }
+}
+
 export async function patchCardMessage(
   client: Lark.Client,
   messageId: string,
@@ -480,6 +520,14 @@ export async function patchCardMessage(
       data: { content: cardJson }
     })
   )
+}
+
+export function buildMarkdownPost(markdown: string, images: readonly UploadedReplyImage[] = []): string {
+  const paragraphs: Array<Array<Record<string, unknown>>> = [[{ tag: 'md', text: markdown }]]
+  for (const img of images) {
+    paragraphs.push([{ tag: 'img', image_key: img.imageKey }])
+  }
+  return JSON.stringify({ zh_cn: { content: paragraphs } })
 }
 
 /**
@@ -507,16 +555,7 @@ export async function sendMarkdownBubbleReply(
   }
   const fullMd = [...prefixLines, truncateCardText(params.markdown || '…')].join('\n\n')
 
-  const paragraphs: Array<Array<Record<string, unknown>>> = [[{ tag: 'md', text: fullMd }]]
-  for (const img of params.images ?? []) {
-    paragraphs.push([{ tag: 'img', image_key: img.imageKey }])
-  }
-
-  const content = JSON.stringify({
-    zh_cn: {
-      content: paragraphs
-    }
-  })
+  const content = buildMarkdownPost(fullMd, params.images)
 
   if (params.replyToMessageId) {
     const res = await withFeishuRetry(() =>

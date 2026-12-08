@@ -136233,6 +136233,14 @@ async function patchCardMessage(client, messageId, cardJson) {
   );
 }
 __name(patchCardMessage, "patchCardMessage");
+function buildMarkdownPost(markdown, images = []) {
+  const paragraphs = [[{ tag: "md", text: markdown }]];
+  for (const img of images) {
+    paragraphs.push([{ tag: "img", image_key: img.imageKey }]);
+  }
+  return JSON.stringify({ zh_cn: { content: paragraphs } });
+}
+__name(buildMarkdownPost, "buildMarkdownPost");
 async function sendMarkdownBubbleReply(client, params) {
   const prefixLines = [];
   if (params.voiceTranscript) {
@@ -136242,15 +136250,7 @@ async function sendMarkdownBubbleReply(client, params) {
     prefixLines.push(`> \u{1F4DA} \u5DF2\u89E3\u6790\u5408\u5E76\u8F6C\u53D1\u8BB0\u5F55\uFF1A\u5171 ${params.mergedCount} \u6761\u6D88\u606F`);
   }
   const fullMd = [...prefixLines, truncateCardText(params.markdown || "\u2026")].join("\n\n");
-  const paragraphs = [[{ tag: "md", text: fullMd }]];
-  for (const img of params.images ?? []) {
-    paragraphs.push([{ tag: "img", image_key: img.imageKey }]);
-  }
-  const content = JSON.stringify({
-    zh_cn: {
-      content: paragraphs
-    }
-  });
+  const content = buildMarkdownPost(fullMd, params.images);
   if (params.replyToMessageId) {
     const res2 = await withFeishuRetry(
       () => client.im.v1.message.reply({

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import type { Client } from '@larksuiteoapi/node-sdk'
+import type { OrcaWorkerApi } from 'orca/worker'
 import {
   extractTextFromContent,
   parseFeishuMessageEvent
@@ -13,7 +15,8 @@ import {
 import { makeSessionKey, SessionStore } from '../src/worker/session/sessionStore.ts'
 import { spawnCli } from '../src/worker/agents/cliRunner.ts'
 import { extractAiFollowUps } from '../src/worker/feishu/followUp.ts'
-import { buildConfirmCard, buildReplyCard } from '../src/worker/feishu/cardBuilder.ts'
+import { buildConfirmCard, buildReplyCard, sendMarkdownBubbleReply } from '../src/worker/feishu/cardBuilder.ts'
+import { createScheduledReportSender } from '../src/worker/feishu/scheduledReport.ts'
 import { validateBotCreateInput, ValidationError } from '../src/shared/validation.ts'
 import { DEFAULT_TRIGGER_RULES, type BotConfig } from '../src/shared/types.ts'
 
@@ -49,6 +52,194 @@ function makeBot(overrides: Partial<BotConfig> = {}): BotConfig {
     ...overrides
   }
 }
+
+describe('Scheduled report sender (no worker entry point)', () => {
+  const policyKey = 'fab:scheduled-reports:v1'
+  const appId = 'cli_0000000000000001'
+  const chatId = 'oc_fixture_group'
+  const policy = { botId: 'bot-1', appId, chatId, domain: 'feishu', timezone: 'Asia/Shanghai' }
+  const run = { automationId: 'synthetic-daily', host: 'local' as const, scheduledFor: Date.UTC(2024, 0, 1, 17) }
+  const input = { markdown: '## Fixture report\n\n- Test content' }
+
+  async function fixture() {
+    const entries = new Map<string, unknown>([
+      [policyKey, { [run.automationId]: { ...policy, mode: 'send' } }]
+    ])
+    const requests: unknown[] = []
+    const state = {
+      bot: makeBot({ appId }),
+      clientApp: appId,
+      reply: async (): Promise<unknown> => ({ code: 0, data: { message_id: 'om_fixture' } }),
+      failWrite: (_value: unknown) => false
+    }
+    const sessions = new SessionStore()
+    const sessionKey = makeSessionKey('group', chatId, '')
+    await sessions.bindOrcaSession({
+      botId: policy.botId, sessionKey, chatId, chatType: 'group',
+      orcaSessionId: 'fixture-session', orcaHandle: 'fixture-handle', orcaSurface: 'chat'
+    })
+    const host = {
+      async call(name: string, args: { key: string; value?: unknown }) {
+        if (name === 'storage.get') return { value: entries.get(args.key) ?? null }
+        assert.equal(name, 'storage.set')
+        if (state.failWrite(args.value)) throw new Error('fixture storage failure')
+        entries.set(args.key, args.value)
+        return { ok: true }
+      }
+    } as OrcaWorkerApi['host']
+    const createSender = () => createScheduledReportSender({
+      host,
+      sessions,
+      botStore: { getConfig: id => id === state.bot.id ? state.bot : undefined },
+      botManager: {
+        getClient: () => ({
+          appId: state.clientApp,
+          domain: 'https://open.feishu.cn',
+          im: { v1: { message: { create: (request: unknown) => {
+            requests.push(request)
+            return state.reply()
+          } } } }
+        }) as Client
+      }
+    })
+    return { entries, requests, state, sessions, createSender }
+  }
+
+  it('requires verified local context and rejects caller-selected source or target fields', async () => {
+    const { requests, createSender } = await fixture()
+    const send = createSender()
+    assert.deepEqual(await send(null, { ...input, automationId: run.automationId }), { status: 'forbidden' })
+    assert.deepEqual(await send({ ...run, host: 'remote' }, input), { status: 'forbidden' })
+    assert.deepEqual(await send({ ...run, automationId: 'other-automation' }, input), { status: 'forbidden' })
+    for (const extra of [{ automationId: run.automationId }, { chatId }, { botId: 'bot-1' }, { dryRun: false }]) {
+      assert.deepEqual(await send(run, { ...input, ...extra }), { status: 'invalid_input' })
+    }
+    assert.deepEqual(await send(run, { markdown: '片'.repeat(3_000) }), { status: 'invalid_input' })
+    assert.equal(requests.length, 0)
+  })
+
+  it('requires the current group binding and matching live SDK application', async () => {
+    const { entries, requests, state, createSender } = await fixture()
+    const send = createSender()
+    state.clientApp = 'cli_0000000000000002'
+    assert.deepEqual(await send(run, input), { status: 'target_unavailable' })
+    state.clientApp = appId
+    state.bot.enabled = false
+    assert.deepEqual(await send(run, input), { status: 'target_unavailable' })
+    state.bot.enabled = true
+    state.bot.triggers.denyChats = [chatId]
+    assert.deepEqual(await send(run, input), { status: 'target_unavailable' })
+    state.bot.triggers.denyChats = []
+    entries.set(policyKey, { [run.automationId]: { ...policy, mode: 'send', chatId: 'oc_unbound' } })
+    assert.deepEqual(await send(run, input), { status: 'target_unavailable' })
+    assert.equal(requests.length, 0)
+  })
+
+  it('reports the target in an expiring dry run without reserving or sending', async () => {
+    const { entries, requests, createSender } = await fixture()
+    const send = createSender()
+    entries.set(policyKey, { [run.automationId]: { ...policy, mode: 'dry_run', expiresAt: Date.now() + 60_000 } })
+    assert.deepEqual(await send(run, input), { status: 'dry_run', period: '2024-01-02', botId: 'bot-1', appId, chatId })
+    entries.set(policyKey, { [run.automationId]: { ...policy, mode: 'dry_run', expiresAt: Date.now() - 1 } })
+    assert.deepEqual(await send(run, input), { status: 'forbidden' })
+    assert.deepEqual([...entries.keys()], [policyKey])
+    assert.equal(requests.length, 0)
+  })
+
+  it('returns the SDK receipt and reuses it for the daily cycle after restart', async () => {
+    const { requests, createSender } = await fixture()
+    const result = await createSender()(run, input)
+    assert.equal(result.status, 'sent')
+    assert.equal(result.message_id, 'om_fixture')
+    assert.equal(result.receiptSaved, true)
+    assert.match(result.uuid, /^[a-f0-9]{36}$/)
+    assert.deepEqual(requests, [{
+      params: { receive_id_type: 'chat_id' },
+      data: { receive_id: chatId, msg_type: 'post', uuid: result.uuid,
+        content: JSON.stringify({ zh_cn: { content: [[{ tag: 'md', text: input.markdown }]] } }) }
+    }])
+    const retry = { ...run, scheduledFor: run.scheduledFor + 3_600_000 }
+    assert.deepEqual(await createSender()(retry, { markdown: 'Different rerun text' }), {
+      status: 'duplicate', uuid: result.uuid, message_id: 'om_fixture'
+    })
+    const older = { ...run, scheduledFor: run.scheduledFor - 86_400_000 }
+    assert.equal((await createSender()(older, input)).status, 'older_period')
+    assert.equal(requests.length, 1)
+  })
+
+  it('distinguishes an SDK rejection from ambiguous transport and missing receipts', async () => {
+    for (const [reply, status] of [
+      [async () => ({ code: 230013, msg: 'fixture error' }), 'rejected'],
+      [async () => { throw new Error('fixture timeout after request') }, 'delivery_unknown'],
+      [async () => ({ code: 0, data: {} }), 'delivery_unknown']
+    ] as const) {
+      const { requests, state, createSender } = await fixture()
+      state.reply = reply
+      const result = await createSender()(run, input)
+      assert.equal(result.status, status)
+      if (result.status === 'rejected') assert.equal(result.feishuCode, 230013)
+      assert.deepEqual(await createSender()(run, input), result)
+      assert.equal(requests.length, 1)
+    }
+  })
+
+  it('holds concurrent sends and marks a stalled SDK request as uncertain', async t => {
+    const { requests, state, createSender } = await fixture()
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    let finishRequest!: (result: unknown) => void
+    const stalled = new Promise(resolve => { finishRequest = resolve })
+    let requestStarted!: () => void
+    const started = new Promise<void>(resolve => { requestStarted = resolve })
+    state.reply = () => {
+      requestStarted()
+      return stalled
+    }
+    const send = createSender()
+    const sending = send(run, input)
+    await started
+    assert.equal((await send(run, input)).status, 'in_progress')
+    t.mock.timers.tick(15_000)
+    const result = await sending
+    assert.equal(result.status, 'delivery_unknown')
+    finishRequest({ code: 0, data: { message_id: 'om_late_fixture' } })
+    assert.deepEqual(await createSender()(run, input), result)
+    assert.equal(requests.length, 1)
+  })
+
+  it('requires durable intent and still returns a received ID if receipt persistence fails', async () => {
+    const { requests, state, createSender } = await fixture()
+    state.failWrite = () => true
+    assert.deepEqual(await createSender()(run, input), { status: 'storage_unavailable' })
+    assert.equal(requests.length, 0)
+    state.failWrite = value => (value as { status: string }).status === 'sent'
+    const sent = await createSender()(run, input)
+    assert.equal(sent.status, 'sent')
+    assert.equal(sent.message_id, 'om_fixture')
+    assert.equal(sent.receiptSaved, false)
+    assert.deepEqual(await createSender()(run, input), { status: 'delivery_unknown', uuid: sent.uuid })
+    assert.equal(requests.length, 1)
+  })
+})
+
+it('still routes a threaded Markdown reply to the incoming message', async () => {
+  const client = {
+    im: { v1: { message: { reply: async (request: unknown) => {
+      assert.deepEqual(request, {
+        path: { message_id: 'om_incoming_fixture' },
+        data: {
+          msg_type: 'post',
+          content: JSON.stringify({ zh_cn: { content: [[{ tag: 'md', text: '**Reply**' }]] } }),
+          reply_in_thread: true
+        }
+      })
+      return { code: 0, data: { message_id: 'om_thread_reply_fixture' } }
+    } } } }
+  } as Client
+  assert.equal(await sendMarkdownBubbleReply(client, {
+    chatId: 'oc_fixture_group', replyToMessageId: 'om_incoming_fixture',
+    replyInThread: true, markdown: '**Reply**'
+  }), 'om_thread_reply_fixture')
+})
 
 describe('Feishu messageParser', () => {
   it('parses plain text and strips @mention placeholders', () => {
