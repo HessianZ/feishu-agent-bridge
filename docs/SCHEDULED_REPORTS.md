@@ -44,6 +44,12 @@ The publisher and worker use the effective macOS account, canonical paths and ex
 
 To enable live sending, wait for the dry-run receipt, check the identities, drain pending inputs, remove the temporary automation fields, and atomically update the account-private config to `"mode": "send"`. A config edit invalidates an older pending file. Check the first live receipt in Orca and confirm its message in the group. This workflow uses the approved existing automation; the watcher creates no additional automations.
 
+## One-time channel maintenance test
+
+With explicit authorization from the local owner, create a private `0600` file named `maintenance-test-authorization.json` beside `settings.json`. Set `botId`, `appId`, `chatId`, and `domain` to the configured Feishu group identities. Include the bot's `botOpenId`, the exact single-line `text` authorized for this job, and an `expiresAt` timestamp in milliseconds. The worker checks the current bot and group binding before sending. Keep this file on the host.
+
+Run the installed publisher with `maintenance-test` as its sole argument. Run it with `maintenance-receipt` to read the independent receipt. The worker consumes the authorization and reserves the job before sending one text message. A receipt remains reserved after a rejection, timeout, or restart. Use read-only verification for an uncertain result.
+
 ## Install and roll back
 
 The local package must declare the original `evanbiz08` publisher in its staged manifest so Orca derives `evanbiz08.feishu-agent-bridge`. This host refuses a direct move from its community catalog source to a local folder, even after the candidate has been reviewed. First verify the community rollback artifact and back up the plugin's private data directory with the encrypted vault intact. Stop the old worker, take a final byte-checked backup, and remove the old source through Orca before restoring the private directory under the same key and installing with the exact local fingerprint. Do this in a maintenance window with the inbox set to dry run. Verify the existing binding, configuration, vault, and WebSocket after installation. Never run two Bridge workers with the same credentials.

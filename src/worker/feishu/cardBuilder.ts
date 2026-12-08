@@ -469,22 +469,28 @@ export async function sendCardReply(
   return res?.data?.message_id
 }
 
-/** One attempt for an already-authorized proactive send. The caller owns its durable receipt. */
 export async function sendScheduledMarkdownPost(
   client: Pick<Lark.Client, 'im'>,
   params: { chatId: string; content: string; uuid: string }
-): Promise<
-  | { status: 'sent'; message_id: string }
-  | { status: 'rejected'; feishuCode: number }
-  | { status: 'delivery_unknown' }
-> {
+) {
+  const result = await sendProactiveMessage(client, { ...params, type: 'post' })
+  return result.status === 'sent'
+    ? { status: result.status, message_id: result.message_id }
+    : result
+}
+
+/** One attempt for an already-authorized proactive send. The caller owns its durable receipt. */
+export async function sendProactiveMessage(
+  client: Pick<Lark.Client, 'im'>,
+  params: { chatId: string; content: string; uuid: string; type: 'post' | 'text' }
+) {
   let timeout: ReturnType<typeof setTimeout> | number | undefined
   try {
     const request = client.im.v1.message.create({
       params: { receive_id_type: 'chat_id' },
       data: {
         receive_id: params.chatId,
-        msg_type: 'post',
+        msg_type: params.type,
         content: params.content,
         uuid: params.uuid
       }
@@ -495,18 +501,18 @@ export async function sendScheduledMarkdownPost(
     })
     const res = await Promise.race([request, deadline])
     if (typeof res?.code === 'number' && res.code !== 0) {
-      return { status: 'rejected', feishuCode: res.code }
+      return { status: 'rejected' as const, feishuCode: res.code }
     }
     const message_id = res?.data?.message_id
     if (res?.code === 0 && typeof message_id === 'string' && message_id.length > 0) {
-      return { status: 'sent', message_id }
+      return { status: 'sent' as const, message_id, created: res.data }
     }
   } catch {
     // A transport failure can follow acceptance. The durable pending record prevents resending.
   } finally {
     clearTimeout(timeout)
   }
-  return { status: 'delivery_unknown' }
+  return { status: 'delivery_unknown' as const }
 }
 
 export async function patchCardMessage(

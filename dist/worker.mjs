@@ -193,7 +193,7 @@ var require_index_min = __commonJS({
 var require_lib = __commonJS({
   "node_modules/which/lib/index.js"(exports, module) {
     var { isexe, sync: isexeSync } = require_index_min();
-    var { join: join4, delimiter, sep, posix } = __require("path");
+    var { join: join5, delimiter, sep, posix } = __require("path");
     var isWindows = process.platform === "win32";
     var rSlash = new RegExp(`[${posix.sep}${sep === posix.sep ? "" : sep}]`.replace(/(\\)/g, "\\$1"));
     var rRel = new RegExp(`^\\.${rSlash.source}`);
@@ -222,7 +222,7 @@ var require_lib = __commonJS({
     var getPathPart = /* @__PURE__ */ __name((raw, cmd) => {
       const pathPart = /^".*"$/.test(raw) ? raw.slice(1, -1) : raw;
       const prefix = !pathPart && rRel.test(cmd) ? cmd.slice(0, 2) : "";
-      return prefix + join4(pathPart, cmd);
+      return prefix + join5(pathPart, cmd);
     }, "getPathPart");
     var which2 = /* @__PURE__ */ __name(async (cmd, opt = {}) => {
       const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
@@ -24647,7 +24647,7 @@ var require_websocket = __commonJS({
     var net = __require("net");
     var querystring = __require("querystring");
     var tls = __require("tls");
-    var { randomBytes, createHash: createHash3 } = __require("crypto");
+    var { randomBytes, createHash: createHash4 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate = require_permessage_deflate();
@@ -25347,7 +25347,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash3("sha1").update(key + GUID).digest("base64");
+        const digest = createHash4("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -25758,7 +25758,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter = __require("events");
     var http = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash3 } = __require("crypto");
+    var { createHash: createHash4 } = __require("crypto");
     var extension = require_extension();
     var PerMessageDeflate = require_permessage_deflate();
     var subprotocol = require_subprotocol();
@@ -26071,7 +26071,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash3("sha1").update(key + GUID).digest("base64");
+        const digest = createHash4("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -135748,8 +135748,8 @@ var QrOnboardingManager = class {
 
 // src/worker/feishu/reportInbox.ts
 import { watch } from "node:fs";
-import { readdir as readdir2, unlink as unlink2 } from "node:fs/promises";
-import { join as join3 } from "node:path";
+import { readdir as readdir2, unlink as unlink3 } from "node:fs/promises";
+import { join as join4 } from "node:path";
 
 // src/worker/feishu/scheduledReport.ts
 import { createHash } from "node:crypto";
@@ -136429,13 +136429,18 @@ async function sendCardReply(client, params) {
 }
 __name(sendCardReply, "sendCardReply");
 async function sendScheduledMarkdownPost(client, params) {
+  const result = await sendProactiveMessage(client, { ...params, type: "post" });
+  return result.status === "sent" ? { status: result.status, message_id: result.message_id } : result;
+}
+__name(sendScheduledMarkdownPost, "sendScheduledMarkdownPost");
+async function sendProactiveMessage(client, params) {
   let timeout;
   try {
     const request = client.im.v1.message.create({
       params: { receive_id_type: "chat_id" },
       data: {
         receive_id: params.chatId,
-        msg_type: "post",
+        msg_type: params.type,
         content: params.content,
         uuid: params.uuid
       }
@@ -136449,7 +136454,7 @@ async function sendScheduledMarkdownPost(client, params) {
     }
     const message_id = res?.data?.message_id;
     if (res?.code === 0 && typeof message_id === "string" && message_id.length > 0) {
-      return { status: "sent", message_id };
+      return { status: "sent", message_id, created: res.data };
     }
   } catch {
   } finally {
@@ -136457,7 +136462,7 @@ async function sendScheduledMarkdownPost(client, params) {
   }
   return { status: "delivery_unknown" };
 }
-__name(sendScheduledMarkdownPost, "sendScheduledMarkdownPost");
+__name(sendProactiveMessage, "sendProactiveMessage");
 async function patchCardMessage(client, messageId, cardJson) {
   await withFeishuRetry(
     () => client.im.v1.message.patch({
@@ -136725,6 +136730,16 @@ var StreamingCardSession = class {
 // src/worker/feishu/scheduledReport.ts
 var POLICY_KEY = "fab:scheduled-reports:v1";
 var MAX_MARKDOWN_BYTES = 8e3;
+function getBoundGroupClient(deps, target) {
+  const { botId, appId, domain, chatId } = target;
+  const binding = deps.sessions.get(botId, makeSessionKey("group", chatId, ""));
+  const bot = deps.botStore.getConfig(botId);
+  if (!bot?.enabled || bot.appId !== appId || bot.domain !== domain || bot.triggers.denyChats.includes(chatId) || binding?.chatId !== chatId || binding.chatType !== "group" || !binding.orcaSessionId || !binding.orcaHandle || binding.paused) return;
+  const client = deps.botManager.getClient(botId);
+  const origin = domain === "feishu" ? "https://open.feishu.cn" : "https://open.larksuite.com";
+  if (client?.appId === appId && client.domain === origin) return client;
+}
+__name(getBoundGroupClient, "getBoundGroupClient");
 function object(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
 }
@@ -136785,15 +136800,7 @@ function createScheduledReportSender(deps) {
     const period = policy && reportPeriod(run.scheduledFor, policy.timezone);
     if (!policy || !period) return { status: "forbidden" };
     const { botId, appId, domain, chatId } = policy;
-    const groupKey = makeSessionKey("group", chatId, "");
-    const appOrigin = domain === "feishu" ? "https://open.feishu.cn" : "https://open.larksuite.com";
-    const boundClient = /* @__PURE__ */ __name(() => {
-      const binding = deps.sessions.get(botId, groupKey);
-      const bot = deps.botStore.getConfig(botId);
-      if (!bot?.enabled || bot.appId !== appId || bot.domain !== domain || bot.triggers.denyChats.includes(chatId) || binding?.chatId !== chatId || binding.chatType !== "group" || !binding.orcaSessionId || !binding.orcaHandle || binding.paused) return;
-      const client = deps.botManager.getClient(botId);
-      if (client?.appId === appId && client.domain === appOrigin) return client;
-    }, "boundClient");
+    const boundClient = /* @__PURE__ */ __name(() => getBoundGroupClient(deps, policy), "boundClient");
     if (!boundClient()) return { status: "target_unavailable" };
     if (policy.mode === "dry_run") return { status: "dry_run", period, botId, appId, chatId };
     const uuid = createHash("sha256").update(`fab:daily:v1:${run.automationId}:${period}`).digest("hex").slice(0, 36);
@@ -136840,6 +136847,8 @@ import { promisify } from "node:util";
 var REPORT_LIMIT = 8e3;
 var FILE_LIMIT = REPORT_LIMIT * 6 + 256;
 var reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/;
+var maintenanceTestName = "maintenance-test.json";
+var maintenanceAuthorizationName = "maintenance-test-authorization.json";
 var reportDate = /* @__PURE__ */ __name((time, timezone) => new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(time), "reportDate");
 function reportPaths() {
   const account = userInfo();
@@ -136902,6 +136911,15 @@ async function readPrivateJson(path9, uid) {
   }
 }
 __name(readPrivateJson, "readPrivateJson");
+async function readMaintenanceAuthorization(paths) {
+  const file = join2(paths.root, maintenanceAuthorizationName);
+  const { value } = await readPrivateJson(file, paths.uid);
+  const a = value;
+  if (!a || Object.keys(a).length !== 7 || typeof a.botId !== "string" || !a.botId || typeof a.appId !== "string" || !/^cli_[a-fA-F0-9]{16}$/.test(a.appId) || typeof a.chatId !== "string" || !/^oc_[a-zA-Z0-9_]+$/.test(a.chatId) || a.domain !== "feishu" || typeof a.botOpenId !== "string" || !/^ou_[a-zA-Z0-9_]+$/.test(a.botOpenId) || typeof a.text !== "string" || !a.text || Buffer.byteLength(a.text) > 512 || /[\u0000-\u001f\u007f]/u.test(a.text) || !Number.isSafeInteger(a.expiresAt) || a.expiresAt <= Date.now()) throw new Error("invalid_maintenance_authorization");
+  const digest = createHash2("sha256").update(JSON.stringify(a)).digest("hex");
+  return { file, authorization: a, digest };
+}
+__name(readMaintenanceAuthorization, "readMaintenanceAuthorization");
 function encodeReport(value) {
   const report = value;
   if (!report || typeof report !== "object" || Object.keys(report).length !== 2 || typeof report.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(report.date) || typeof report.markdown !== "string") throw new Error("invalid_input");
@@ -136915,7 +136933,7 @@ function encodeReport(value) {
 }
 __name(encodeReport, "encodeReport");
 async function writePrivateAtomic(directory, name, data, replace) {
-  if (!reportName.test(name)) throw new Error("invalid_filename");
+  if (!reportName.test(name) && name !== maintenanceTestName) throw new Error("invalid_filename");
   const temporary = join2(directory, `.publish-${randomUUID3()}`);
   const target = join2(directory, name);
   const fd = await open(temporary, "wx", 384);
@@ -136933,8 +136951,118 @@ async function writePrivateAtomic(directory, name, data, replace) {
       if (!missingFile(error)) throw error;
     });
   }
+  if (name === maintenanceTestName) {
+    const parent = await open(directory, "r");
+    try {
+      await parent.sync();
+    } finally {
+      await parent.close();
+    }
+  }
 }
 __name(writePrivateAtomic, "writePrivateAtomic");
+
+// src/worker/feishu/maintenanceTest.ts
+import { createHash as createHash3 } from "node:crypto";
+import { unlink as unlink2 } from "node:fs/promises";
+import { join as join3 } from "node:path";
+async function hasMaintenanceFile(path9, uid) {
+  try {
+    await readPrivateJson(path9, uid);
+    return true;
+  } catch (error) {
+    if (!missingFile(error)) throw error;
+    return false;
+  }
+}
+__name(hasMaintenanceFile, "hasMaintenanceFile");
+function evidence(message, a) {
+  const sender = message?.sender;
+  let text;
+  try {
+    text = JSON.parse(message?.body?.content ?? "{}")?.text;
+  } catch {
+  }
+  const time = Number(message?.create_time);
+  return {
+    ...Number.isSafeInteger(time) && time > 0 && time <= 864e13 ? { feishuCreatedAt: new Date(time).toISOString() } : {},
+    chatVerified: message?.chat_id === a.chatId,
+    textVerified: message?.msg_type === "text" && text === a.text,
+    senderVerified: sender?.sender_type === "app" && (sender.open_bot_id === a.botOpenId || sender.id === a.botOpenId || sender.id === a.appId)
+  };
+}
+__name(evidence, "evidence");
+async function runMaintenanceTest(paths, target, deps, stop) {
+  const trigger = join3(paths.inbox, maintenanceTestName);
+  const receipt = join3(paths.receipts, maintenanceTestName);
+  let request;
+  try {
+    request = (await readPrivateJson(trigger, paths.uid)).value;
+  } catch (error) {
+    if (missingFile(error)) return;
+    throw error;
+  }
+  if (await hasMaintenanceFile(receipt, paths.uid)) {
+    await unlink2(join3(paths.root, maintenanceAuthorizationName)).catch((error) => {
+      if (!missingFile(error)) throw error;
+    });
+    await unlink2(trigger);
+    return "already_consumed";
+  }
+  const { file, authorization: a, digest } = await readMaintenanceAuthorization(paths);
+  if (request !== digest || a.botId !== target.botId || a.appId !== target.appId || a.chatId !== target.chatId || a.domain !== target.domain) return "authorization_mismatch";
+  const boundClient = /* @__PURE__ */ __name(() => deps.botStore.getConfig(a.botId)?.botOpenId === a.botOpenId ? getBoundGroupClient(deps, target) : void 0, "boundClient");
+  if (!boundClient()) return "target_unavailable";
+  if (stop.aborted) return;
+  const uuid = createHash3("sha256").update(`fab:maintenance-test:v1:${a.appId}:${a.chatId}`).digest("hex").slice(0, 36);
+  const save = /* @__PURE__ */ __name((details, replace = true) => writePrivateAtomic(
+    paths.receipts,
+    maintenanceTestName,
+    JSON.stringify({ uuid, at: (/* @__PURE__ */ new Date()).toISOString(), ...details }),
+    replace
+  ), "save");
+  await save({ status: "delivery_unknown" }, false);
+  await unlink2(file);
+  await unlink2(trigger);
+  const client = boundClient();
+  if (stop.aborted || !client) {
+    await save({ status: "target_unavailable" });
+    return "target_unavailable";
+  }
+  const result = await sendProactiveMessage(client, {
+    type: "text",
+    chatId: a.chatId,
+    content: JSON.stringify({ text: a.text }),
+    uuid
+  });
+  if (result.status !== "sent") {
+    await save(result);
+    return result.status;
+  }
+  const sent = { status: "sent", message_id: result.message_id, ...evidence(result.created, a) };
+  await save(sent);
+  let timer;
+  let readback = { status: "unavailable" };
+  try {
+    const response = await Promise.race([
+      client.im.v1.message.get({ path: { message_id: result.message_id }, params: {
+        user_id_type: "open_id",
+        with_sender_name: true
+      } }),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, 5e3);
+      })
+    ]);
+    const item = response?.data?.items?.find((message) => message.message_id === result.message_id);
+    if (response?.code === 0 && item) readback = { status: "found", ...evidence(item, a) };
+  } catch {
+  } finally {
+    clearTimeout(timer);
+  }
+  await save({ ...sent, readback });
+  return "sent";
+}
+__name(runMaintenanceTest, "runMaintenanceTest");
 
 // src/worker/feishu/reportInbox.ts
 var RESULT_WAIT_MS = 10 * 6e4;
@@ -137025,14 +137153,20 @@ async function startReportInbox(deps, log) {
       await checkReportPaths(paths);
       const settings = await readPrivateJson(paths.config, paths.uid);
       const config = configOf(settings.value);
+      try {
+        const result = await runMaintenanceTest(paths, config, deps, controller.signal);
+        if (result) log(`maintenance_test:${result}`);
+      } catch {
+        log("maintenance_test:unavailable");
+      }
       for (const name of (await readdir2(paths.inbox)).filter((name2) => reportName.test(name2)).sort()) {
         if (controller.signal.aborted) return;
-        const file = join3(paths.inbox, name);
-        const receipt = join3(paths.receipts, name);
+        const file = join4(paths.inbox, name);
+        const receipt = join4(paths.receipts, name);
         let result = { status: "invalid_input" };
         try {
           await readPrivateJson(receipt, paths.uid);
-          await unlink2(file);
+          await unlink3(file);
           continue;
         } catch (error) {
           if (!missingFile(error)) {
@@ -137078,7 +137212,7 @@ async function startReportInbox(deps, log) {
           at: (/* @__PURE__ */ new Date()).toISOString(),
           ...result
         }), true);
-        await unlink2(file);
+        await unlink3(file);
         log(result.status);
       }
     } catch {
@@ -137099,7 +137233,7 @@ import { randomUUID as randomUUID6 } from "node:crypto";
 
 // src/worker/agents/orcaArtifacts.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { unlink as unlink3, writeFile as writeFile2 } from "node:fs/promises";
+import { unlink as unlink4, writeFile as writeFile2 } from "node:fs/promises";
 import os3 from "node:os";
 import path5 from "node:path";
 var DEFAULT_SHARE_TIMEOUT_MS = 3e4;
@@ -137166,7 +137300,7 @@ ${body}
   } finally {
     clearTimeout(timer);
     params.signal?.removeEventListener("abort", onExternalAbort);
-    await unlink3(tmpFile).catch(() => void 0);
+    await unlink4(tmpFile).catch(() => void 0);
   }
 }
 __name(shareOrcaArtifact, "shareOrcaArtifact");

@@ -38,6 +38,26 @@ type Result =
   | { status: 'duplicate'; uuid: string; message_id: string }
   | { status: 'sent'; uuid: string; message_id: string; receiptSaved: boolean }
 
+type BindingDeps = {
+  botStore: Pick<BotStore, 'getConfig'>
+  sessions: Pick<SessionStore, 'get'>
+  botManager: Pick<FeishuBotManager, 'getClient'>
+}
+
+export function getBoundGroupClient(deps: BindingDeps, target: Omit<Policy, 'mode' | 'timezone'>) {
+  const { botId, appId, domain, chatId } = target
+  const binding = deps.sessions.get(botId, makeSessionKey('group', chatId, ''))
+  const bot = deps.botStore.getConfig(botId)
+  if (!bot?.enabled || bot.appId !== appId || bot.domain !== domain ||
+      bot.triggers.denyChats.includes(chatId) ||
+      binding?.chatId !== chatId ||
+      binding.chatType !== 'group' || !binding.orcaSessionId || !binding.orcaHandle ||
+      binding.paused) return
+  const client = deps.botManager.getClient(botId)
+  const origin = domain === 'feishu' ? 'https://open.feishu.cn' : 'https://open.larksuite.com'
+  if (client?.appId === appId && client.domain === origin) return client
+}
+
 function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -89,11 +109,8 @@ function readLedger(raw: unknown): Ledger | undefined {
   }
 }
 
-export function createScheduledReportSender(deps: {
+export function createScheduledReportSender(deps: BindingDeps & {
   host: OrcaWorkerApi['host']
-  botStore: Pick<BotStore, 'getConfig'>
-  sessions: Pick<SessionStore, 'get'>
-  botManager: Pick<FeishuBotManager, 'getClient'>
   loadPolicies?: () => Promise<unknown>
 }): (run: VerifiedAutomationRun | null, input: unknown) => Promise<Result> {
   const active = new Set<string>()
@@ -128,19 +145,7 @@ export function createScheduledReportSender(deps: {
     if (!policy || !period) return { status: 'forbidden' }
 
     const { botId, appId, domain, chatId } = policy
-    const groupKey = makeSessionKey('group', chatId, '')
-    const appOrigin = domain === 'feishu' ? 'https://open.feishu.cn' : 'https://open.larksuite.com'
-    const boundClient = () => {
-      const binding = deps.sessions.get(botId, groupKey)
-      const bot = deps.botStore.getConfig(botId)
-      if (!bot?.enabled || bot.appId !== appId || bot.domain !== domain ||
-          bot.triggers.denyChats.includes(chatId) ||
-          binding?.chatId !== chatId ||
-          binding.chatType !== 'group' || !binding.orcaSessionId || !binding.orcaHandle ||
-          binding.paused) return
-      const client = deps.botManager.getClient(botId)
-      if (client?.appId === appId && client.domain === appOrigin) return client
-    }
+    const boundClient = () => getBoundGroupClient(deps, policy)
     if (!boundClient()) return { status: 'target_unavailable' }
     if (policy.mode === 'dry_run') return { status: 'dry_run', period, botId, appId, chatId }
 

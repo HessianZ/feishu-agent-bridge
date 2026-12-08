@@ -9,6 +9,8 @@ import { promisify } from 'node:util'
 export const REPORT_LIMIT = 8_000
 const FILE_LIMIT = REPORT_LIMIT * 6 + 256
 export const reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/
+export const maintenanceTestName = 'maintenance-test.json'
+export const maintenanceAuthorizationName = 'maintenance-test-authorization.json'
 export const reportDate = (time: number, timezone: string) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(time)
 
@@ -71,6 +73,25 @@ export async function readPrivateJson(path: string, uid: number) {
   }
 }
 
+type Authorization = {
+  botId: string; appId: string; chatId: string; domain: 'feishu'
+  botOpenId: string; text: string; expiresAt: number
+}
+
+export async function readMaintenanceAuthorization(paths: ReportPaths) {
+  const file = join(paths.root, maintenanceAuthorizationName)
+  const { value } = await readPrivateJson(file, paths.uid)
+  const a = value as Authorization | null
+  if (!a || Object.keys(a).length !== 7 || typeof a.botId !== 'string' || !a.botId ||
+      typeof a.appId !== 'string' || !/^cli_[a-fA-F0-9]{16}$/.test(a.appId) ||
+      typeof a.chatId !== 'string' || !/^oc_[a-zA-Z0-9_]+$/.test(a.chatId) ||
+      a.domain !== 'feishu' || typeof a.botOpenId !== 'string' || !/^ou_[a-zA-Z0-9_]+$/.test(a.botOpenId) ||
+      typeof a.text !== 'string' || !a.text || Buffer.byteLength(a.text) > 512 || /[\u0000-\u001f\u007f]/u.test(a.text) ||
+      !Number.isSafeInteger(a.expiresAt) || a.expiresAt <= Date.now()) throw new Error('invalid_maintenance_authorization')
+  const digest = createHash('sha256').update(JSON.stringify(a)).digest('hex')
+  return { file, authorization: a, digest }
+}
+
 export function encodeReport(value: unknown) {
   const report = value as { date?: unknown; markdown?: unknown } | null
   if (!report || typeof report !== 'object' || Object.keys(report).length !== 2 ||
@@ -88,7 +109,7 @@ export function encodeReport(value: unknown) {
 }
 
 export async function writePrivateAtomic(directory: string, name: string, data: string, replace: boolean) {
-  if (!reportName.test(name)) throw new Error('invalid_filename')
+  if (!reportName.test(name) && name !== maintenanceTestName) throw new Error('invalid_filename')
   const temporary = join(directory, `.publish-${randomUUID()}`)
   const target = join(directory, name)
   const fd = await open(temporary, 'wx', 0o600)
@@ -105,5 +126,13 @@ export async function writePrivateAtomic(directory: string, name: string, data: 
     await unlink(temporary).catch(error => {
       if (!missingFile(error)) throw error
     })
+  }
+  if (name === maintenanceTestName) {
+    const parent = await open(directory, 'r')
+    try {
+      await parent.sync()
+    } finally {
+      await parent.close()
+    }
   }
 }

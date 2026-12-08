@@ -21,7 +21,11 @@ import { extractAiFollowUps } from '../src/worker/feishu/followUp.ts'
 import { buildConfirmCard, buildReplyCard, sendMarkdownBubbleReply } from '../src/worker/feishu/cardBuilder.ts'
 import { createScheduledReportSender } from '../src/worker/feishu/scheduledReport.ts'
 import { selectReportRun } from '../src/worker/feishu/reportInbox.ts'
-import { checkReportDirectory, encodeReport, readPrivateJson, writePrivateAtomic } from '../src/worker/feishu/reportFiles.ts'
+import { runMaintenanceTest } from '../src/worker/feishu/maintenanceTest.ts'
+import {
+  checkReportDirectory, encodeReport, maintenanceAuthorizationName, maintenanceTestName,
+  readMaintenanceAuthorization, readPrivateJson, writePrivateAtomic
+} from '../src/worker/feishu/reportFiles.ts'
 import { validateBotCreateInput, ValidationError } from '../src/shared/validation.ts'
 import { DEFAULT_TRIGGER_RULES, type BotConfig } from '../src/shared/types.ts'
 
@@ -224,6 +228,97 @@ describe('Scheduled report sender', () => {
     assert.deepEqual(await createSender()(run, input), { status: 'delivery_unknown', uuid: sent.uuid })
     assert.equal(requests.length, 1)
   })
+})
+
+describe('Local maintenance test', () => {
+  const target = {
+    botId: 'bot-1', appId: 'cli_0000000000000001', chatId: 'oc_fixture_group', domain: 'feishu'
+  } as const
+  const text = '【模拟】固定正文与标点。'
+  const bot = makeBot({ appId: target.appId })
+  const message = {
+    message_id: 'om_fixture_maintenance', chat_id: target.chatId, msg_type: 'text',
+    create_time: '1770000000000', body: { content: JSON.stringify({ text }) },
+    sender: { id: bot.botOpenId, id_type: 'open_id', sender_type: 'app' }
+  }
+
+  for (const [status, create] of [
+    ['sent', async () => ({ code: 0, data: message })],
+    ['rejected', async () => ({ code: 230001 })],
+    ['delivery_unknown', async () => { throw new Error('lost response') }],
+    ['delivery_unknown', async () => ({ code: 0 })]
+  ] as const) {
+    it(`consumes the authorization and persists ${status} without retrying`, async (t) => {
+      const root = await realpath(await mkdtemp(join(tmpdir(), 'fab-maintenance-')))
+      t.after(() => rm(root, { recursive: true, force: true }))
+      const paths = {
+        root, parent: root, uid: process.getuid!(), config: join(root, 'settings.json'),
+        inbox: join(root, 'inbox'), receipts: join(root, 'receipts')
+      }
+      await mkdir(paths.inbox, { mode: 0o700 })
+      await mkdir(paths.receipts, { mode: 0o700 })
+      const authorization = join(root, maintenanceAuthorizationName)
+      const trigger = join(paths.inbox, maintenanceTestName)
+      const receipt = join(paths.receipts, maintenanceTestName)
+      const arm = async () => {
+        await writeFile(authorization, JSON.stringify({
+          ...target, botOpenId: bot.botOpenId, text, expiresAt: Date.now() + 60_000
+        }), { mode: 0o600 })
+        return (await readMaintenanceAuthorization(paths)).digest
+      }
+      const sessions = new SessionStore()
+      await sessions.bindOrcaSession({
+        botId: target.botId, sessionKey: makeSessionKey('group', target.chatId, ''),
+        chatId: target.chatId, chatType: 'group', orcaSessionId: 'fixture-session',
+        orcaHandle: 'fixture-handle', orcaSurface: 'chat'
+      })
+      const requests: unknown[] = []
+      let pendingStatus: unknown
+      let authorizationRemoved = false
+      const deps = {
+        botStore: { getConfig: () => bot },
+        sessions,
+        botManager: { getClient: () => ({
+          appId: target.appId, domain: 'https://open.feishu.cn', im: { v1: { message: {
+            create: async (input: unknown) => {
+              requests.push(input)
+              pendingStatus = ((await readPrivateJson(receipt, paths.uid)).value as { status: string }).status
+              authorizationRemoved = await readPrivateJson(authorization, paths.uid)
+                .then(() => false, error => error.code === 'ENOENT')
+              return create()
+            },
+            get: async () => ({ code: 0, data: { items: [message] } })
+          } } }
+        }) as Client }
+      }
+      const run = (group: Parameters<typeof runMaintenanceTest>[1] = target) =>
+        runMaintenanceTest(paths, group, deps, new AbortController().signal)
+      assert.equal(await run(), undefined)
+      const digest = await arm()
+      await writeFile(trigger, JSON.stringify({ chatId: 'oc_other', text: 'other' }), { mode: 0o600 })
+      assert.equal(await run(), 'authorization_mismatch')
+      await writeFile(trigger, JSON.stringify(digest))
+      assert.equal(await run({ ...target, chatId: 'oc_other' }), 'authorization_mismatch')
+      assert.equal(await run(), status)
+      assert.equal(pendingStatus, 'delivery_unknown')
+      assert.equal(authorizationRemoved, true)
+      const saved = (await readPrivateJson(receipt, paths.uid)).value as Record<string, unknown>
+      assert.equal(saved.status, status)
+      assert.equal(saved.message_id, status === 'sent' ? message.message_id : undefined)
+      if (status === 'sent') assert.deepEqual(saved.readback, {
+        status: 'found', feishuCreatedAt: new Date(Number(message.create_time)).toISOString(),
+        chatVerified: true, textVerified: true, senderVerified: true
+      })
+      assert.deepEqual(requests, [{
+        params: { receive_id_type: 'chat_id' },
+        data: { receive_id: target.chatId, msg_type: 'text', content: JSON.stringify({ text }), uuid: saved.uuid }
+      }])
+      await writeFile(trigger, JSON.stringify(await arm()), { mode: 0o600 })
+      assert.equal(await run(), 'already_consumed')
+      assert.equal(requests.length, 1)
+      await assert.rejects(readPrivateJson(authorization, paths.uid), { code: 'ENOENT' })
+    })
+  }
 })
 
 describe('Private report inbox', () => {

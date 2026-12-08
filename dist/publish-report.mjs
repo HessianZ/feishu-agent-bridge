@@ -12,6 +12,8 @@ import { promisify } from "node:util";
 var REPORT_LIMIT = 8e3;
 var FILE_LIMIT = REPORT_LIMIT * 6 + 256;
 var reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/;
+var maintenanceTestName = "maintenance-test.json";
+var maintenanceAuthorizationName = "maintenance-test-authorization.json";
 var reportDate = (time, timezone) => new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(time);
 function reportPaths() {
   const account = userInfo();
@@ -68,6 +70,14 @@ async function readPrivateJson(path, uid) {
     await fd.close();
   }
 }
+async function readMaintenanceAuthorization(paths) {
+  const file = join(paths.root, maintenanceAuthorizationName);
+  const { value } = await readPrivateJson(file, paths.uid);
+  const a = value;
+  if (!a || Object.keys(a).length !== 7 || typeof a.botId !== "string" || !a.botId || typeof a.appId !== "string" || !/^cli_[a-fA-F0-9]{16}$/.test(a.appId) || typeof a.chatId !== "string" || !/^oc_[a-zA-Z0-9_]+$/.test(a.chatId) || a.domain !== "feishu" || typeof a.botOpenId !== "string" || !/^ou_[a-zA-Z0-9_]+$/.test(a.botOpenId) || typeof a.text !== "string" || !a.text || Buffer.byteLength(a.text) > 512 || /[\u0000-\u001f\u007f]/u.test(a.text) || !Number.isSafeInteger(a.expiresAt) || a.expiresAt <= Date.now()) throw new Error("invalid_maintenance_authorization");
+  const digest = createHash("sha256").update(JSON.stringify(a)).digest("hex");
+  return { file, authorization: a, digest };
+}
 function encodeReport(value) {
   const report = value;
   if (!report || typeof report !== "object" || Object.keys(report).length !== 2 || typeof report.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(report.date) || typeof report.markdown !== "string") throw new Error("invalid_input");
@@ -80,7 +90,7 @@ function encodeReport(value) {
   return { date, markdown, content, name: `${date}.${digest}.json`, marker: `FAB-REPORT-READY ${digest}` };
 }
 async function writePrivateAtomic(directory, name, data, replace) {
-  if (!reportName.test(name)) throw new Error("invalid_filename");
+  if (!reportName.test(name) && name !== maintenanceTestName) throw new Error("invalid_filename");
   const temporary = join(directory, `.publish-${randomUUID()}`);
   const target = join(directory, name);
   const fd = await open(temporary, "wx", 384);
@@ -98,6 +108,14 @@ async function writePrivateAtomic(directory, name, data, replace) {
       if (!missingFile(error)) throw error;
     });
   }
+  if (name === maintenanceTestName) {
+    const parent = await open(directory, "r");
+    try {
+      await parent.sync();
+    } finally {
+      await parent.close();
+    }
+  }
 }
 
 // src/worker/feishu/publishReport.ts
@@ -105,6 +123,16 @@ async function main() {
   const [command, date, digest, extra] = process.argv.slice(2);
   const paths = reportPaths();
   await checkReportPaths(paths);
+  if (command === "maintenance-receipt" && process.argv.length === 3) {
+    const receipt = await readPrivateJson(join2(paths.receipts, maintenanceTestName), paths.uid);
+    console.log(JSON.stringify(receipt.value));
+    return;
+  }
+  if (command === "maintenance-test" && process.argv.length === 3) {
+    const { digest: digest2 } = await readMaintenanceAuthorization(paths);
+    await writePrivateAtomic(paths.inbox, maintenanceTestName, JSON.stringify(digest2), false);
+    return;
+  }
   if (command === "receipt" && !extra && reportName.test(`${date}.${digest}.json`)) {
     const receipt = await readPrivateJson(join2(paths.receipts, `${date}.${digest}.json`), paths.uid);
     console.log(JSON.stringify(receipt.value));

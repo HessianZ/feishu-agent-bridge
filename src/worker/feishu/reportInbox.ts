@@ -7,6 +7,7 @@ import {
   checkReportPaths, encodeReport, missingFile, readPrivateJson, reportDate, reportName,
   reportPaths, writePrivateAtomic
 } from './reportFiles'
+import { runMaintenanceTest } from './maintenanceTest'
 
 const RESULT_WAIT_MS = 10 * 60_000
 const RUN_WINDOW_MS = 2 * 60 * 60_000
@@ -156,6 +157,12 @@ export async function startReportInbox(
       await checkReportPaths(paths)
       const settings = await readPrivateJson(paths.config, paths.uid)
       const config = configOf(settings.value)
+      try {
+        const result = await runMaintenanceTest(paths, config, deps, controller.signal)
+        if (result) log(`maintenance_test:${result}`)
+      } catch {
+        log('maintenance_test:unavailable')
+      }
       for (const name of (await readdir(paths.inbox)).filter(name => reportName.test(name)).sort()) {
         if (controller.signal.aborted) return
         const file = join(paths.inbox, name)
