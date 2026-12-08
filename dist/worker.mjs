@@ -137070,14 +137070,14 @@ var RUN_WINDOW_MS = 2 * 60 * 6e4;
 var uuidPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 function configOf(raw) {
   const c = raw;
-  if (!c || typeof c.automationId !== "string" || !uuidPattern.test(c.automationId) || typeof c.botId !== "string" || !c.botId || typeof c.appId !== "string" || !/^cli_[a-fA-F0-9]{16}$/.test(c.appId) || typeof c.chatId !== "string" || !/^oc_[a-zA-Z0-9_]+$/.test(c.chatId) || c.domain !== "feishu" && c.domain !== "lark" || c.mode !== "dry_run" && c.mode !== "send" || typeof c.timezone !== "string" || !c.timezone || c.testAutomationId !== void 0 && (c.mode !== "dry_run" || typeof c.testAutomationId !== "string" || c.testAutomationId === c.automationId || !uuidPattern.test(c.testAutomationId) || !Number.isSafeInteger(c.testExpiresAt))) {
+  if (!c || typeof c.automationId !== "string" || !uuidPattern.test(c.automationId) || typeof c.botId !== "string" || !c.botId || typeof c.appId !== "string" || !/^cli_[a-fA-F0-9]{16}$/.test(c.appId) || typeof c.chatId !== "string" || !/^oc_[a-zA-Z0-9_]+$/.test(c.chatId) || c.domain !== "feishu" && c.domain !== "lark" || c.mode !== "dry_run" && c.mode !== "send" || typeof c.timezone !== "string" || !c.timezone || c.scheduledTime !== void 0 && (typeof c.scheduledTime !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.scheduledTime)) || c.testAutomationId !== void 0 && (c.mode !== "dry_run" || typeof c.testAutomationId !== "string" || c.testAutomationId === c.automationId || !uuidPattern.test(c.testAutomationId) || !Number.isSafeInteger(c.testExpiresAt))) {
     throw new Error("invalid_settings");
   }
   reportDate(Date.now(), c.timezone);
   return c;
 }
 __name(configOf, "configOf");
-function selectReportRun(rows, automationId, temporary, report, timezone, now) {
+function selectReportRun(rows, automationId, temporary, report, timezone, now, scheduledTime = "22:00") {
   return rows.find((row) => {
     const snapshot = row.outputSnapshot;
     const start = row.dispatchedAt ?? row.startedAt;
@@ -137086,7 +137086,7 @@ function selectReportRun(rows, automationId, temporary, report, timezone, now) {
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23"
-    }).format(row.scheduledFor) === "22:00") && typeof start === "number" && start <= report.mtime && snapshot?.truncated === false && Number.isFinite(snapshot.capturedAt) && snapshot.capturedAt >= report.mtime && snapshot.capturedAt <= now && typeof snapshot.content === "string" && snapshot.content.split(/\r?\n/).some((line) => line.trim() === report.marker);
+    }).format(row.scheduledFor) === scheduledTime) && typeof start === "number" && start <= report.mtime && snapshot?.truncated === false && Number.isFinite(snapshot.capturedAt) && snapshot.capturedAt >= report.mtime && snapshot.capturedAt <= now && typeof snapshot.content === "string" && snapshot.content.split(/\r?\n/).some((line) => line.trim() === report.marker);
   });
 }
 __name(selectReportRun, "selectReportRun");
@@ -137101,7 +137101,15 @@ async function verifyRun(bin, config, report, stop) {
       signal
     );
     if (!runs.ok || !Array.isArray(runs.result?.runs)) throw new Error("history_unavailable");
-    const row = selectReportRun(runs.result.runs, id, id !== config.automationId, report, config.timezone, Date.now());
+    const row = selectReportRun(
+      runs.result.runs,
+      id,
+      id !== config.automationId,
+      report,
+      config.timezone,
+      Date.now(),
+      config.scheduledTime
+    );
     if (!row) continue;
     const definition = await runOrcaJson(bin, ["automations", "show", id, "--environment", "local"], signal);
     const automation = definition.result?.automation;

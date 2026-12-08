@@ -353,6 +353,28 @@ describe('Private report inbox', () => {
     assert.throws(() => encodeReport({ ...data, date: '2024-02-30' }), /invalid_input/)
   })
 
+  it('checks the configured report time against the planned occurrence, including delayed dispatch', () => {
+    const scheduledFor = Date.UTC(2024, 2, 1, 14, 15)
+    for (const delay of [0, 24 * 60_000]) {
+      const startedAt = scheduledFor + delay
+      const mtime = startedAt + 10_000
+      const capturedAt = mtime + 30_000
+      const planned = {
+        ...result, scheduledFor, startedAt, dispatchedAt: startedAt,
+        outputSnapshot: { ...result.outputSnapshot, capturedAt }
+      }
+      const select = (row: typeof planned, time?: string) =>
+        selectReportRun([row], approved, false, { ...report, mtime }, 'Asia/Shanghai', capturedAt, time)
+
+      assert.equal(select(planned, '22:15'), planned)
+      assert.equal(select(planned), undefined)
+      assert.equal(select(planned, '22:00'), undefined)
+      assert.equal(select({ ...planned, scheduledFor: scheduledFor - 60_000 }, '22:15'), undefined)
+      assert.equal(select({ ...planned, automationId: 'other-automation' }, '22:15'), undefined)
+      assert.equal(select({ ...planned, trigger: 'manual' }, '22:15'), undefined)
+    }
+  })
+
   it('admits only owner-private canonical paths and publishes without overwriting pending input', async () => {
     const root = await mkdtemp(join(await realpath(tmpdir()), 'fabric-report-'))
     const uid = process.getuid!()

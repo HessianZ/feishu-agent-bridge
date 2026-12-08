@@ -22,6 +22,7 @@ type Config = {
   chatId: string
   domain: 'feishu' | 'lark'
   timezone: string
+  scheduledTime?: string
   mode: 'dry_run' | 'send'
 }
 type RunRow = {
@@ -46,6 +47,8 @@ function configOf(raw: unknown): Config {
       (c.domain !== 'feishu' && c.domain !== 'lark') ||
       (c.mode !== 'dry_run' && c.mode !== 'send') ||
       typeof c.timezone !== 'string' || !c.timezone ||
+      (c.scheduledTime !== undefined &&
+        (typeof c.scheduledTime !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.scheduledTime))) ||
       (c.testAutomationId !== undefined &&
         (c.mode !== 'dry_run' || typeof c.testAutomationId !== 'string' || c.testAutomationId === c.automationId ||
           !uuidPattern.test(c.testAutomationId) || !Number.isSafeInteger(c.testExpiresAt)))) {
@@ -59,7 +62,8 @@ function configOf(raw: unknown): Config {
 // payload to the selected run. A matching date or another turn's result is insufficient.
 export function selectReportRun(
   rows: RunRow[], automationId: string, temporary: boolean,
-  report: { date: string; marker: string; mtime: number }, timezone: string, now: number
+  report: { date: string; marker: string; mtime: number }, timezone: string, now: number,
+  scheduledTime = '22:00'
 ) {
   return rows.find(row => {
     const snapshot = row.outputSnapshot
@@ -73,7 +77,7 @@ export function selectReportRun(
       reportDate(row.scheduledFor, timezone) === report.date &&
       (temporary || new Intl.DateTimeFormat('en-GB', {
         timeZone: timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-      }).format(row.scheduledFor) === '22:00') &&
+      }).format(row.scheduledFor) === scheduledTime) &&
       typeof start === 'number' && start <= report.mtime &&
       snapshot?.truncated === false &&
       Number.isFinite(snapshot.capturedAt) && snapshot.capturedAt >= report.mtime &&
@@ -95,7 +99,9 @@ async function verifyRun(
       bin, ['automations', 'runs', '--id', id, '--limit', '5', '--environment', 'local'], signal
     )
     if (!runs.ok || !Array.isArray(runs.result?.runs)) throw new Error('history_unavailable')
-    const row = selectReportRun(runs.result.runs, id, id !== config.automationId, report, config.timezone, Date.now())
+    const row = selectReportRun(
+      runs.result.runs, id, id !== config.automationId, report, config.timezone, Date.now(), config.scheduledTime
+    )
     if (!row) continue
     const definition = await runOrcaJson<{ automation?: {
       id: string; executionTargetType: string; executionTargetId: string; schedulerOwner: string

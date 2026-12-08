@@ -14,11 +14,12 @@ Create `scheduled-report` and its `inbox` and `receipts` directories with mode `
   "chatId": "oc_fixture_group",
   "domain": "feishu",
   "timezone": "Asia/Shanghai",
+  "scheduledTime": "22:15",
   "mode": "dry_run"
 }
 ```
 
-The daily path admits local `scheduled` chat runs from 22:00 in the specified time zone. The report date comes from the scheduled occurrence. Files must have been published between the run's dispatch and the captured result, and the run must be at most two hours old. For a one-time test, add `testAutomationId` for a different local chat automation and `testExpiresAt` as a future epoch timestamp in milliseconds. This entry admits a manual run and works only in `dry_run` mode. Remove these fields once the test receipt arrives.
+The daily path checks the planned time of the local `scheduled` chat run against `scheduledTime` in the specified time zone. Use 24-hour `HH:mm` and match the existing Orca schedule. Omit the field to keep the default of 22:00. The report date comes from the planned occurrence, so a delayed dispatch still uses its original date and time. Files must have been published between the run's dispatch and the captured result, and the run must be at most two hours old. For a one-time test, add `testAutomationId` for a different local chat automation and `testExpiresAt` as a future epoch timestamp in milliseconds. This entry admits a manual run and works only in `dry_run` mode. Remove these fields once the test receipt arrives.
 
 ## Publish from the existing automation
 
