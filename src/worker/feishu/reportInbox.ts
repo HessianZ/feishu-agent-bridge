@@ -8,6 +8,7 @@ import {
   reportPaths, writePrivateAtomic
 } from './reportFiles'
 import { runMaintenanceTest } from './maintenanceTest'
+import { runReportBackfill } from './reportBackfill'
 
 const RESULT_WAIT_MS = 10 * 60_000
 const RUN_WINDOW_MS = 2 * 60 * 60_000
@@ -168,6 +169,12 @@ export async function startReportInbox(
         if (result) log(`maintenance_test:${result}`)
       } catch {
         log('maintenance_test:unavailable')
+      }
+      try {
+        const result = await runReportBackfill(paths, config, deps, controller.signal)
+        if (result) log(`report_backfill:${result}`)
+      } catch {
+        log('report_backfill:unavailable')
       }
       for (const name of (await readdir(paths.inbox)).filter(name => reportName.test(name)).sort()) {
         if (controller.signal.aborted) return

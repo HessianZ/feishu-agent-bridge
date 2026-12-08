@@ -1,13 +1,37 @@
 import { join } from 'node:path'
 import {
-  checkReportPaths, encodeReport, maintenanceTestName, readMaintenanceAuthorization, readPrivateJson, REPORT_LIMIT, reportName,
-  reportPaths, writePrivateAtomic
+  backfillDate, backfillName, checkReportPaths, encodeReport, maintenanceTestName, missingFile,
+  readAuthorizedBackfill, readBackfillDraft, readMaintenanceAuthorization, readPrivateJson, REPORT_LIMIT,
+  reportName, reportPaths, writePrivateAtomic
 } from './reportFiles'
 
 async function main() {
   const [command, date, digest, extra] = process.argv.slice(2)
   const paths = reportPaths()
   await checkReportPaths(paths)
+  if (process.argv.length === 3 && command === `backfill-${backfillDate}-digest`) {
+    console.log((await readBackfillDraft(paths)).sha256)
+    return
+  }
+  if (process.argv.length === 3 && command === `backfill-${backfillDate}-receipt`) {
+    const receipt = await readPrivateJson(join(paths.receipts, backfillName), paths.uid)
+    console.log(JSON.stringify(receipt.value))
+    return
+  }
+  if (process.argv.length === 3 && command === `backfill-${backfillDate}`) {
+    try {
+      await readPrivateJson(join(paths.receipts, backfillName), paths.uid)
+      throw new Error('backfill_already_consumed')
+    } catch (error) {
+      if (!missingFile(error)) throw error
+    }
+    const { value } = await readPrivateJson(paths.config, paths.uid)
+    const settings = value as { mode?: string; timezone?: string } | null
+    if (settings?.mode !== 'send' || settings.timezone !== 'Asia/Shanghai') throw new Error('backfill_disabled')
+    const { proof } = await readAuthorizedBackfill(paths, settings)
+    await writePrivateAtomic(paths.inbox, backfillName, JSON.stringify(proof), false)
+    return
+  }
   if (command === 'maintenance-receipt' && process.argv.length === 3) {
     const receipt = await readPrivateJson(join(paths.receipts, maintenanceTestName), paths.uid)
     console.log(JSON.stringify(receipt.value))

@@ -193,7 +193,7 @@ var require_index_min = __commonJS({
 var require_lib = __commonJS({
   "node_modules/which/lib/index.js"(exports, module) {
     var { isexe, sync: isexeSync } = require_index_min();
-    var { join: join5, delimiter, sep, posix } = __require("path");
+    var { join: join6, delimiter, sep, posix } = __require("path");
     var isWindows = process.platform === "win32";
     var rSlash = new RegExp(`[${posix.sep}${sep === posix.sep ? "" : sep}]`.replace(/(\\)/g, "\\$1"));
     var rRel = new RegExp(`^\\.${rSlash.source}`);
@@ -222,7 +222,7 @@ var require_lib = __commonJS({
     var getPathPart = /* @__PURE__ */ __name((raw, cmd) => {
       const pathPart = /^".*"$/.test(raw) ? raw.slice(1, -1) : raw;
       const prefix = !pathPart && rRel.test(cmd) ? cmd.slice(0, 2) : "";
-      return prefix + join5(pathPart, cmd);
+      return prefix + join6(pathPart, cmd);
     }, "getPathPart");
     var which2 = /* @__PURE__ */ __name(async (cmd, opt = {}) => {
       const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
@@ -24647,7 +24647,7 @@ var require_websocket = __commonJS({
     var net = __require("net");
     var querystring = __require("querystring");
     var tls = __require("tls");
-    var { randomBytes, createHash: createHash4 } = __require("crypto");
+    var { randomBytes, createHash: createHash5 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate = require_permessage_deflate();
@@ -25347,7 +25347,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash4("sha1").update(key + GUID).digest("base64");
+        const digest = createHash5("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -25758,7 +25758,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter = __require("events");
     var http = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash4 } = __require("crypto");
+    var { createHash: createHash5 } = __require("crypto");
     var extension = require_extension();
     var PerMessageDeflate = require_permessage_deflate();
     var subprotocol = require_subprotocol();
@@ -26071,7 +26071,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash4("sha1").update(key + GUID).digest("base64");
+        const digest = createHash5("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -135748,8 +135748,8 @@ var QrOnboardingManager = class {
 
 // src/worker/feishu/reportInbox.ts
 import { watch } from "node:fs";
-import { readdir as readdir2, unlink as unlink3 } from "node:fs/promises";
-import { join as join4 } from "node:path";
+import { readdir as readdir2, unlink as unlink4 } from "node:fs/promises";
+import { join as join5 } from "node:path";
 
 // src/worker/feishu/scheduledReport.ts
 import { createHash } from "node:crypto";
@@ -136849,6 +136849,10 @@ var FILE_LIMIT = REPORT_LIMIT * 6 + 256;
 var reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/;
 var maintenanceTestName = "maintenance-test.json";
 var maintenanceAuthorizationName = "maintenance-test-authorization.json";
+var backfillDate = "2026-12-08";
+var backfillName = `backfill-${backfillDate}.json`;
+var backfillDraftName = `backfill-${backfillDate}.md`;
+var backfillAuthorizationName = `backfill-${backfillDate}-authorization.json`;
 var reportDate = /* @__PURE__ */ __name((time, timezone) => new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(time), "reportDate");
 function reportPaths() {
   const account = userInfo();
@@ -136891,6 +136895,11 @@ function missingFile(error) {
 }
 __name(missingFile, "missingFile");
 async function readPrivateJson(path9, uid) {
+  const { text, mtime } = await readPrivateText(path9, uid);
+  return { value: JSON.parse(text), mtime };
+}
+__name(readPrivateJson, "readPrivateJson");
+async function readPrivateText(path9, uid, preserveBOM = false) {
   const fd = await open(path9, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const st = await fd.stat();
@@ -136903,14 +136912,34 @@ async function readPrivateJson(path9, uid) {
       throw new Error("file_changed");
     }
     return {
-      value: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer)),
+      text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: preserveBOM }).decode(buffer),
       mtime: st.mtimeMs
     };
   } finally {
     await fd.close();
   }
 }
-__name(readPrivateJson, "readPrivateJson");
+__name(readPrivateText, "readPrivateText");
+async function readBackfillDraft(paths) {
+  const { text: markdown } = await readPrivateText(join2(paths.root, backfillDraftName), paths.uid, true);
+  if (!markdown.trim() || Buffer.byteLength(markdown) > 24e3 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(markdown)) {
+    throw new Error("invalid_backfill_markdown");
+  }
+  return { markdown, sha256: createHash2("sha256").update(markdown).digest("hex") };
+}
+__name(readBackfillDraft, "readBackfillDraft");
+async function readAuthorizedBackfill(paths, settings) {
+  const file = join2(paths.root, backfillAuthorizationName);
+  const { value } = await readPrivateJson(file, paths.uid);
+  const a = value;
+  const remaining = (a?.expiresAt ?? 0) - Date.now();
+  if (!a || Object.keys(a).length !== 2 || typeof a.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.expiresAt) || remaining <= 0 || remaining > 15 * 6e4) throw new Error("invalid_backfill_authorization");
+  const draft = await readBackfillDraft(paths);
+  if (draft.sha256 !== a.sha256) throw new Error("backfill_digest_mismatch");
+  const proof = createHash2("sha256").update(JSON.stringify([a.sha256, a.expiresAt, settings])).digest("hex");
+  return { ...draft, file, expiresAt: a.expiresAt, proof };
+}
+__name(readAuthorizedBackfill, "readAuthorizedBackfill");
 async function readMaintenanceAuthorization(paths) {
   const file = join2(paths.root, maintenanceAuthorizationName);
   const { value } = await readPrivateJson(file, paths.uid);
@@ -136933,7 +136962,8 @@ function encodeReport(value) {
 }
 __name(encodeReport, "encodeReport");
 async function writePrivateAtomic(directory, name, data, replace) {
-  if (!reportName.test(name) && name !== maintenanceTestName) throw new Error("invalid_filename");
+  const oneTime = name === maintenanceTestName || name === backfillName;
+  if (!reportName.test(name) && !oneTime) throw new Error("invalid_filename");
   const temporary = join2(directory, `.publish-${randomUUID3()}`);
   const target = join2(directory, name);
   const fd = await open(temporary, "wx", 384);
@@ -136951,7 +136981,7 @@ async function writePrivateAtomic(directory, name, data, replace) {
       if (!missingFile(error)) throw error;
     });
   }
-  if (name === maintenanceTestName) {
+  if (oneTime) {
     const parent = await open(directory, "r");
     try {
       await parent.sync();
@@ -137064,6 +137094,56 @@ async function runMaintenanceTest(paths, target, deps, stop) {
 }
 __name(runMaintenanceTest, "runMaintenanceTest");
 
+// src/worker/feishu/reportBackfill.ts
+import { createHash as createHash4 } from "node:crypto";
+import { unlink as unlink3 } from "node:fs/promises";
+import { join as join4 } from "node:path";
+async function runReportBackfill(paths, settings, deps, stop) {
+  const trigger = join4(paths.inbox, backfillName);
+  const receipt = join4(paths.receipts, backfillName);
+  let request;
+  try {
+    request = (await readPrivateJson(trigger, paths.uid)).value;
+  } catch (error) {
+    if (missingFile(error)) return;
+    throw error;
+  }
+  try {
+    await readPrivateJson(receipt, paths.uid);
+    await unlink3(trigger);
+    return "already_consumed";
+  } catch (error) {
+    if (!missingFile(error)) throw error;
+  }
+  if (settings.mode !== "send" || settings.timezone !== "Asia/Shanghai") return "backfill_disabled";
+  const a = await readAuthorizedBackfill(paths, settings);
+  if (request !== a.proof) return "authorization_mismatch";
+  const content = buildMarkdownPost(a.markdown);
+  if (Buffer.byteLength(content) > 24e3) return "invalid_backfill_markdown";
+  if (!getBoundGroupClient(deps, settings)) return "target_unavailable";
+  if (stop.aborted || a.expiresAt <= Date.now()) return;
+  const uuid = createHash4("sha256").update(`fab:report-backfill:v1:${backfillDate}:${settings.appId}:${settings.chatId}`).digest("hex").slice(0, 36);
+  const save = /* @__PURE__ */ __name((details, replace = true) => writePrivateAtomic(
+    paths.receipts,
+    backfillName,
+    JSON.stringify({ date: backfillDate, sha256: a.sha256, uuid, at: (/* @__PURE__ */ new Date()).toISOString(), ...details }),
+    replace
+  ), "save");
+  await save({ status: "delivery_unknown" }, false);
+  await unlink3(a.file);
+  await unlink3(trigger);
+  const latest = await readPrivateJson(paths.config, paths.uid);
+  const client = getBoundGroupClient(deps, settings);
+  if (stop.aborted || !client || a.expiresAt <= Date.now() || JSON.stringify(latest.value) !== JSON.stringify(settings)) {
+    await save({ status: "not_attempted" });
+    return "not_attempted";
+  }
+  const result = await sendScheduledMarkdownPost(client, { chatId: settings.chatId, content, uuid });
+  await save(result);
+  return result.status;
+}
+__name(runReportBackfill, "runReportBackfill");
+
 // src/worker/feishu/reportInbox.ts
 var RESULT_WAIT_MS = 10 * 6e4;
 var RUN_WINDOW_MS = 2 * 60 * 6e4;
@@ -137167,14 +137247,20 @@ async function startReportInbox(deps, log) {
       } catch {
         log("maintenance_test:unavailable");
       }
+      try {
+        const result = await runReportBackfill(paths, config, deps, controller.signal);
+        if (result) log(`report_backfill:${result}`);
+      } catch {
+        log("report_backfill:unavailable");
+      }
       for (const name of (await readdir2(paths.inbox)).filter((name2) => reportName.test(name2)).sort()) {
         if (controller.signal.aborted) return;
-        const file = join4(paths.inbox, name);
-        const receipt = join4(paths.receipts, name);
+        const file = join5(paths.inbox, name);
+        const receipt = join5(paths.receipts, name);
         let result = { status: "invalid_input" };
         try {
           await readPrivateJson(receipt, paths.uid);
-          await unlink3(file);
+          await unlink4(file);
           continue;
         } catch (error) {
           if (!missingFile(error)) {
@@ -137220,7 +137306,7 @@ async function startReportInbox(deps, log) {
           at: (/* @__PURE__ */ new Date()).toISOString(),
           ...result
         }), true);
-        await unlink3(file);
+        await unlink4(file);
         log(result.status);
       }
     } catch {
@@ -137241,7 +137327,7 @@ import { randomUUID as randomUUID6 } from "node:crypto";
 
 // src/worker/agents/orcaArtifacts.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { unlink as unlink4, writeFile as writeFile2 } from "node:fs/promises";
+import { unlink as unlink5, writeFile as writeFile2 } from "node:fs/promises";
 import os3 from "node:os";
 import path5 from "node:path";
 var DEFAULT_SHARE_TIMEOUT_MS = 3e4;
@@ -137308,7 +137394,7 @@ ${body}
   } finally {
     clearTimeout(timer);
     params.signal?.removeEventListener("abort", onExternalAbort);
-    await unlink4(tmpFile).catch(() => void 0);
+    await unlink5(tmpFile).catch(() => void 0);
   }
 }
 __name(shareOrcaArtifact, "shareOrcaArtifact");

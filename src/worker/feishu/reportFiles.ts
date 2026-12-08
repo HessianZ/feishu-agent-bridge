@@ -11,6 +11,10 @@ const FILE_LIMIT = REPORT_LIMIT * 6 + 256
 export const reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/
 export const maintenanceTestName = 'maintenance-test.json'
 export const maintenanceAuthorizationName = 'maintenance-test-authorization.json'
+export const backfillDate = '2026-12-08'
+export const backfillName = `backfill-${backfillDate}.json`
+export const backfillDraftName = `backfill-${backfillDate}.md`
+export const backfillAuthorizationName = `backfill-${backfillDate}-authorization.json`
 export const reportDate = (time: number, timezone: string) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(time)
 
@@ -54,6 +58,11 @@ export function missingFile(error: unknown): boolean {
 }
 
 export async function readPrivateJson(path: string, uid: number) {
+  const { text, mtime } = await readPrivateText(path, uid)
+  return { value: JSON.parse(text) as unknown, mtime }
+}
+
+async function readPrivateText(path: string, uid: number, preserveBOM = false) {
   const fd = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const st = await fd.stat()
@@ -66,11 +75,34 @@ export async function readPrivateJson(path: string, uid: number) {
     if (bytesRead !== st.size || after.size !== st.size || after.mtimeMs !== st.mtimeMs) {
       throw new Error('file_changed')
     }
-    return { value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer)) as unknown,
+    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: preserveBOM }).decode(buffer),
       mtime: st.mtimeMs }
   } finally {
     await fd.close()
   }
+}
+
+export async function readBackfillDraft(paths: ReportPaths) {
+  const { text: markdown } = await readPrivateText(join(paths.root, backfillDraftName), paths.uid, true)
+  if (!markdown.trim() || Buffer.byteLength(markdown) > 24_000 ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(markdown)) {
+    throw new Error('invalid_backfill_markdown')
+  }
+  return { markdown, sha256: createHash('sha256').update(markdown).digest('hex') }
+}
+
+export async function readAuthorizedBackfill(paths: ReportPaths, settings: unknown) {
+  const file = join(paths.root, backfillAuthorizationName)
+  const { value } = await readPrivateJson(file, paths.uid)
+  const a = value as { sha256: string; expiresAt: number } | null
+  const remaining = (a?.expiresAt ?? 0) - Date.now()
+  if (!a || Object.keys(a).length !== 2 || typeof a.sha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.expiresAt) ||
+      remaining <= 0 || remaining > 15 * 60_000) throw new Error('invalid_backfill_authorization')
+  const draft = await readBackfillDraft(paths)
+  if (draft.sha256 !== a.sha256) throw new Error('backfill_digest_mismatch')
+  const proof = createHash('sha256').update(JSON.stringify([a.sha256, a.expiresAt, settings])).digest('hex')
+  return { ...draft, file, expiresAt: a.expiresAt, proof }
 }
 
 type Authorization = {
@@ -109,7 +141,8 @@ export function encodeReport(value: unknown) {
 }
 
 export async function writePrivateAtomic(directory: string, name: string, data: string, replace: boolean) {
-  if (!reportName.test(name) && name !== maintenanceTestName) throw new Error('invalid_filename')
+  const oneTime = name === maintenanceTestName || name === backfillName
+  if (!reportName.test(name) && !oneTime) throw new Error('invalid_filename')
   const temporary = join(directory, `.publish-${randomUUID()}`)
   const target = join(directory, name)
   const fd = await open(temporary, 'wx', 0o600)
@@ -127,7 +160,7 @@ export async function writePrivateAtomic(directory: string, name: string, data: 
       if (!missingFile(error)) throw error
     })
   }
-  if (name === maintenanceTestName) {
+  if (oneTime) {
     const parent = await open(directory, 'r')
     try {
       await parent.sync()

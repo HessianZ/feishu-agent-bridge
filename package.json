@@ -1,6 +1,6 @@
 {
   "name": "feishu-agent-bridge",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "private": true,
   "type": "module",
   "description": "Connect Feishu / Lark bots to Orca coding agents via WebSocket long connection.",

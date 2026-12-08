@@ -14,6 +14,10 @@ var FILE_LIMIT = REPORT_LIMIT * 6 + 256;
 var reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/;
 var maintenanceTestName = "maintenance-test.json";
 var maintenanceAuthorizationName = "maintenance-test-authorization.json";
+var backfillDate = "2026-12-08";
+var backfillName = `backfill-${backfillDate}.json`;
+var backfillDraftName = `backfill-${backfillDate}.md`;
+var backfillAuthorizationName = `backfill-${backfillDate}-authorization.json`;
 var reportDate = (time, timezone) => new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(time);
 function reportPaths() {
   const account = userInfo();
@@ -51,6 +55,10 @@ function missingFile(error) {
   return error?.code === "ENOENT";
 }
 async function readPrivateJson(path, uid) {
+  const { text, mtime } = await readPrivateText(path, uid);
+  return { value: JSON.parse(text), mtime };
+}
+async function readPrivateText(path, uid, preserveBOM = false) {
   const fd = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const st = await fd.stat();
@@ -63,12 +71,30 @@ async function readPrivateJson(path, uid) {
       throw new Error("file_changed");
     }
     return {
-      value: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer)),
+      text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: preserveBOM }).decode(buffer),
       mtime: st.mtimeMs
     };
   } finally {
     await fd.close();
   }
+}
+async function readBackfillDraft(paths) {
+  const { text: markdown } = await readPrivateText(join(paths.root, backfillDraftName), paths.uid, true);
+  if (!markdown.trim() || Buffer.byteLength(markdown) > 24e3 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(markdown)) {
+    throw new Error("invalid_backfill_markdown");
+  }
+  return { markdown, sha256: createHash("sha256").update(markdown).digest("hex") };
+}
+async function readAuthorizedBackfill(paths, settings) {
+  const file = join(paths.root, backfillAuthorizationName);
+  const { value } = await readPrivateJson(file, paths.uid);
+  const a = value;
+  const remaining = (a?.expiresAt ?? 0) - Date.now();
+  if (!a || Object.keys(a).length !== 2 || typeof a.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.expiresAt) || remaining <= 0 || remaining > 15 * 6e4) throw new Error("invalid_backfill_authorization");
+  const draft = await readBackfillDraft(paths);
+  if (draft.sha256 !== a.sha256) throw new Error("backfill_digest_mismatch");
+  const proof = createHash("sha256").update(JSON.stringify([a.sha256, a.expiresAt, settings])).digest("hex");
+  return { ...draft, file, expiresAt: a.expiresAt, proof };
 }
 async function readMaintenanceAuthorization(paths) {
   const file = join(paths.root, maintenanceAuthorizationName);
@@ -90,7 +116,8 @@ function encodeReport(value) {
   return { date, markdown, content, name: `${date}.${digest}.json`, marker: `FAB-REPORT-READY ${digest}` };
 }
 async function writePrivateAtomic(directory, name, data, replace) {
-  if (!reportName.test(name) && name !== maintenanceTestName) throw new Error("invalid_filename");
+  const oneTime = name === maintenanceTestName || name === backfillName;
+  if (!reportName.test(name) && !oneTime) throw new Error("invalid_filename");
   const temporary = join(directory, `.publish-${randomUUID()}`);
   const target = join(directory, name);
   const fd = await open(temporary, "wx", 384);
@@ -108,7 +135,7 @@ async function writePrivateAtomic(directory, name, data, replace) {
       if (!missingFile(error)) throw error;
     });
   }
-  if (name === maintenanceTestName) {
+  if (oneTime) {
     const parent = await open(directory, "r");
     try {
       await parent.sync();
@@ -123,6 +150,29 @@ async function main() {
   const [command, date, digest, extra] = process.argv.slice(2);
   const paths = reportPaths();
   await checkReportPaths(paths);
+  if (process.argv.length === 3 && command === `backfill-${backfillDate}-digest`) {
+    console.log((await readBackfillDraft(paths)).sha256);
+    return;
+  }
+  if (process.argv.length === 3 && command === `backfill-${backfillDate}-receipt`) {
+    const receipt = await readPrivateJson(join2(paths.receipts, backfillName), paths.uid);
+    console.log(JSON.stringify(receipt.value));
+    return;
+  }
+  if (process.argv.length === 3 && command === `backfill-${backfillDate}`) {
+    try {
+      await readPrivateJson(join2(paths.receipts, backfillName), paths.uid);
+      throw new Error("backfill_already_consumed");
+    } catch (error) {
+      if (!missingFile(error)) throw error;
+    }
+    const { value } = await readPrivateJson(paths.config, paths.uid);
+    const settings = value;
+    if (settings?.mode !== "send" || settings.timezone !== "Asia/Shanghai") throw new Error("backfill_disabled");
+    const { proof } = await readAuthorizedBackfill(paths, settings);
+    await writePrivateAtomic(paths.inbox, backfillName, JSON.stringify(proof), false);
+    return;
+  }
   if (command === "maintenance-receipt" && process.argv.length === 3) {
     const receipt = await readPrivateJson(join2(paths.receipts, maintenanceTestName), paths.uid);
     console.log(JSON.stringify(receipt.value));

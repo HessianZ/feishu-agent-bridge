@@ -51,6 +51,33 @@ With explicit authorization from the local owner, create a private `0600` file n
 
 Run the installed publisher with `maintenance-test` as its sole argument. Run it with `maintenance-receipt` to read the independent receipt. The worker consumes the authorization and reserves the job before sending one text message. A receipt remains reserved after a rejection, timeout, or restart. Use read-only verification for an uncertain result.
 
+## One-time backfill for 2026-12-08
+
+This entry delivers only the approved Beijing-date report for 2026-12-08. It uses the existing configured bot and group in `send` mode and the native Markdown post API. Leave the daily automation and maintenance test alone.
+
+Only the owner or authorized Pony operator should run these commands after checking the complete approved source file. The working directory for these files is the owner's existing private report directory. Replace the path in the first command with the absolute path to the approved Markdown. Confirm that the backfill draft, authorization and receipt paths are vacant before preparing a new job.
+
+```sh
+root="$HOME/.feishu-agent-bridge/scheduled-report"
+publisher="$HOME/.feishu-agent-bridge/scheduled-report-release/dist/publish-report.mjs"
+umask 077
+install -m 600 "/private/path/approved.md" "$root/backfill-2026-12-08.md"
+sha="$(node "$publisher" backfill-2026-12-08-digest)"
+expires="$(node -p 'Date.now() + 5 * 60_000')"
+auth="$(mktemp "$root/.backfill-authorization.XXXXXX")"
+jq -n --arg sha "$sha" --argjson expires "$expires" \
+  '{sha256:$sha,expiresAt:$expires}' > "$auth"
+mv -n "$auth" "$root/backfill-2026-12-08-authorization.json"
+```
+
+The digest command reads the private draft without queuing a send. The authorization is valid for up to 15 minutes. When ready to send, run the following. The trigger binds the authorization to both the exact Markdown bytes and the current settings.
+
+```sh
+node "$publisher" backfill-2026-12-08
+```
+
+Read the result with `node "$publisher" backfill-2026-12-08-receipt`. `sent` includes Feishu's `message_id`; `rejected` includes the Feishu error code. The separate receipt reserves the job before the SDK request and blocks further attempts, including after a restart. For `delivery_unknown`, check the destination group read-only and preserve the receipt. The older failed-run receipt, formal-report ledger and consumed maintenance-test receipt are independent. Keep the draft and receipts private.
+
 ## Install and roll back
 
 The local package must declare the original `evanbiz08` publisher in its staged manifest so Orca derives `evanbiz08.feishu-agent-bridge`. This host refuses a direct move from its community catalog source to a local folder, even after the candidate has been reviewed. First verify the community rollback artifact and back up the plugin's private data directory with the encrypted vault intact. Stop the old worker, take a final byte-checked backup, and remove the old source through Orca before restoring the private directory under the same key and installing with the exact local fingerprint. Do this in a maintenance window with the inbox set to dry run. Verify the existing binding, configuration, vault, and WebSocket after installation. Never run two Bridge workers with the same credentials.

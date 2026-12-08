@@ -22,7 +22,9 @@ import { buildConfirmCard, buildReplyCard, sendMarkdownBubbleReply } from '../sr
 import { createScheduledReportSender } from '../src/worker/feishu/scheduledReport.ts'
 import { selectReportRun } from '../src/worker/feishu/reportInbox.ts'
 import { runMaintenanceTest } from '../src/worker/feishu/maintenanceTest.ts'
+import { runReportBackfill } from '../src/worker/feishu/reportBackfill.ts'
 import {
+  backfillAuthorizationName, backfillDraftName, backfillName, readAuthorizedBackfill, readBackfillDraft,
   checkReportDirectory, encodeReport, maintenanceAuthorizationName, maintenanceTestName,
   readMaintenanceAuthorization, readPrivateJson, writePrivateAtomic
 } from '../src/worker/feishu/reportFiles.ts'
@@ -317,6 +319,104 @@ describe('Local maintenance test', () => {
       assert.equal(await run(), 'already_consumed')
       assert.equal(requests.length, 1)
       await assert.rejects(readPrivateJson(authorization, paths.uid), { code: 'ENOENT' })
+    })
+  }
+})
+
+describe('One-time report backfill', () => {
+  const settings = {
+    botId: 'bot-1', appId: 'cli_0000000000000001', chatId: 'oc_fixture_group', domain: 'feishu',
+    timezone: 'Asia/Shanghai', mode: 'send'
+  } as const
+  const markdown = '\n# Synthetic report\r\n\r\n- Exact **Markdown**  \r\n\r\n'
+
+  for (const [status, create] of [
+    ['sent', async () => ({ code: 0, data: { message_id: 'om_fixture_backfill' } })],
+    ['rejected', async () => ({ code: 230001 })],
+    ['delivery_unknown', async () => { throw new Error('lost response') }]
+  ] as const) {
+    it(`rejects unauthorized inputs, then records ${status} once in its own ledger`, async t => {
+      const root = await realpath(await mkdtemp(join(tmpdir(), 'fab-backfill-')))
+      t.after(() => rm(root, { recursive: true, force: true }))
+      const paths = {
+        root, parent: root, uid: process.getuid!(), config: join(root, 'settings.json'),
+        inbox: join(root, 'inbox'), receipts: join(root, 'receipts')
+      }
+      await mkdir(paths.inbox, { mode: 0o700 })
+      await mkdir(paths.receipts, { mode: 0o700 })
+      const write = (path: string, value: unknown) => writeFile(path, JSON.stringify(value), { mode: 0o600 })
+      const action = join(paths.inbox, backfillName)
+      const receipt = join(paths.receipts, backfillName)
+      const trialReceipt = join(paths.receipts, maintenanceTestName)
+      const scheduledReceipt = join(paths.receipts, encodeReport({ date: '2026-12-08', markdown }).name)
+      await write(trialReceipt, { status: 'sent', message_id: 'om_mock_trial' })
+      await write(scheduledReceipt, { status: 'unverified_run' })
+      await write(paths.config, settings)
+      const draft = join(root, backfillDraftName)
+      await writeFile(draft, markdown, { mode: 0o600 })
+      const auth = join(root, backfillAuthorizationName)
+      const { sha256 } = await readBackfillDraft(paths)
+      const authorize = (expiresAt: number) => write(auth, { sha256, expiresAt })
+      const sessions = new SessionStore()
+      const bot = makeBot({ appId: settings.appId })
+      const requests: unknown[] = []
+      const deps = {
+        botStore: { getConfig: () => bot },
+        sessions,
+        botManager: { getClient: () => ({
+          appId: settings.appId, domain: 'https://open.feishu.cn',
+          im: { v1: { message: { create: async (request: unknown) => {
+            requests.push(request)
+            assert.equal(((await readPrivateJson(receipt, paths.uid)).value as { status: string }).status,
+              'delivery_unknown')
+            await assert.rejects(readPrivateJson(auth, paths.uid), { code: 'ENOENT' })
+            return create()
+          } } } }
+        }) as Client }
+      }
+      const run = (target: Parameters<typeof runReportBackfill>[1] = settings) =>
+        runReportBackfill(paths, target, deps, new AbortController().signal)
+      assert.equal(await run(), undefined)
+      await write(action, { markdown, chatId: settings.chatId })
+      await assert.rejects(run(), { code: 'ENOENT' })
+      await authorize(Date.now() - 1)
+      await assert.rejects(run(), /invalid_backfill_authorization/)
+      await authorize(Date.now() + 60_000)
+      assert.equal(await run(), 'authorization_mismatch')
+      const { proof } = await readAuthorizedBackfill(paths, settings)
+      await write(action, proof)
+      await writeFile(draft, 'Different unsigned body')
+      await assert.rejects(run(), /backfill_digest_mismatch/)
+      await writeFile(draft, markdown)
+      assert.equal(await run({ ...settings, mode: 'dry_run' }), 'backfill_disabled')
+      assert.equal(await run({ ...settings, chatId: 'oc_other_group' }), 'authorization_mismatch')
+      assert.equal(await run(), 'target_unavailable')
+      assert.equal(requests.length, 0)
+      await assert.rejects(readPrivateJson(receipt, paths.uid), { code: 'ENOENT' })
+      await sessions.bindOrcaSession({
+        botId: settings.botId, sessionKey: makeSessionKey('group', settings.chatId, ''),
+        chatId: settings.chatId, chatType: 'group', orcaSessionId: 'fixture-session',
+        orcaHandle: 'fixture-handle', orcaSurface: 'chat'
+      })
+      assert.equal(await run(), status)
+      const saved = (await readPrivateJson(receipt, paths.uid)).value as Record<string, unknown>
+      assert.equal(saved.date, '2026-12-08')
+      assert.equal(saved.status, status)
+      assert.equal(saved.sha256, sha256)
+      assert.equal(saved.message_id, status === 'sent' ? 'om_fixture_backfill' : undefined)
+      if (status === 'rejected') assert.equal(saved.feishuCode, 230001)
+      assert.deepEqual(requests, [{
+        params: { receive_id_type: 'chat_id' },
+        data: { receive_id: settings.chatId, msg_type: 'post', uuid: saved.uuid,
+          content: JSON.stringify({ zh_cn: { content: [[{ tag: 'md', text: markdown }]] } }) }
+      }])
+      await authorize(Date.now() + 60_000)
+      await write(action, (await readAuthorizedBackfill(paths, settings)).proof)
+      assert.equal(await run(), 'already_consumed')
+      assert.equal(requests.length, 1)
+      assert.deepEqual((await readPrivateJson(receipt, paths.uid)).value, saved)
+      assert.deepEqual((await readPrivateJson(trialReceipt, paths.uid)).value, { status: 'sent', message_id: 'om_mock_trial' })
+      assert.deepEqual((await readPrivateJson(scheduledReceipt, paths.uid)).value, { status: 'unverified_run' })
     })
   }
 })
