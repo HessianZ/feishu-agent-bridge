@@ -193,7 +193,7 @@ var require_index_min = __commonJS({
 var require_lib = __commonJS({
   "node_modules/which/lib/index.js"(exports, module) {
     var { isexe, sync: isexeSync } = require_index_min();
-    var { join: join2, delimiter, sep, posix } = __require("path");
+    var { join: join4, delimiter, sep, posix } = __require("path");
     var isWindows = process.platform === "win32";
     var rSlash = new RegExp(`[${posix.sep}${sep === posix.sep ? "" : sep}]`.replace(/(\\)/g, "\\$1"));
     var rRel = new RegExp(`^\\.${rSlash.source}`);
@@ -222,7 +222,7 @@ var require_lib = __commonJS({
     var getPathPart = /* @__PURE__ */ __name((raw, cmd) => {
       const pathPart = /^".*"$/.test(raw) ? raw.slice(1, -1) : raw;
       const prefix = !pathPart && rRel.test(cmd) ? cmd.slice(0, 2) : "";
-      return prefix + join2(pathPart, cmd);
+      return prefix + join4(pathPart, cmd);
     }, "getPathPart");
     var which2 = /* @__PURE__ */ __name(async (cmd, opt = {}) => {
       const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
@@ -10212,22 +10212,22 @@ var require_es_set_tostringtag = __commonJS({
     var hasOwn = require_hasown();
     var $TypeError = require_type();
     var toStringTag = hasToStringTag ? Symbol.toStringTag : null;
-    module.exports = /* @__PURE__ */ __name(function setToStringTag(object, value) {
+    module.exports = /* @__PURE__ */ __name(function setToStringTag(object2, value) {
       var overrideIfSet = arguments.length > 2 && !!arguments[2] && arguments[2].force;
       var nonConfigurable = arguments.length > 2 && !!arguments[2] && arguments[2].nonConfigurable;
       if (typeof overrideIfSet !== "undefined" && typeof overrideIfSet !== "boolean" || typeof nonConfigurable !== "undefined" && typeof nonConfigurable !== "boolean") {
         throw new $TypeError("if provided, the `overrideIfSet` and `nonConfigurable` options must be booleans");
       }
-      if (toStringTag && (overrideIfSet || !hasOwn(object, toStringTag))) {
+      if (toStringTag && (overrideIfSet || !hasOwn(object2, toStringTag))) {
         if ($defineProperty) {
-          $defineProperty(object, toStringTag, {
+          $defineProperty(object2, toStringTag, {
             configurable: !nonConfigurable,
             enumerable: false,
             value,
             writable: false
           });
         } else {
-          object[toStringTag] = value;
+          object2[toStringTag] = value;
         }
       }
     }, "setToStringTag");
@@ -11251,7 +11251,7 @@ var require_promisify = __commonJS({
   "node_modules/agent-base/dist/src/promisify.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
-    function promisify(fn) {
+    function promisify2(fn) {
       return function(req, opts) {
         return new Promise((resolve, reject) => {
           fn.call(this, req, opts, (err, rtn) => {
@@ -11264,8 +11264,8 @@ var require_promisify = __commonJS({
         });
       };
     }
-    __name(promisify, "promisify");
-    exports.default = promisify;
+    __name(promisify2, "promisify");
+    exports.default = promisify2;
   }
 });
 
@@ -19894,8 +19894,8 @@ var require_stringify = __commonJS({
       return typeof v === "string" || typeof v === "number" || typeof v === "boolean" || typeof v === "symbol" || typeof v === "bigint";
     }, "isNonNullishPrimitive");
     var sentinel = {};
-    var stringify = /* @__PURE__ */ __name(function stringify2(object, prefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, sideChannel, depth, currentDepth) {
-      var obj = object;
+    var stringify = /* @__PURE__ */ __name(function stringify2(object2, prefix, generateArrayPrefix, commaRoundTrip, allowEmptyArrays, strictNullHandling, skipNulls, encodeDotInKeys, encoder, filter, sort, allowDots, serializeDate, format, formatter, encodeValuesOnly, charset, sideChannel, depth, currentDepth) {
+      var obj = object2;
       if (currentDepth > depth) {
         throw new RangeError("Input depth exceeded depth option of " + depth);
       }
@@ -19903,7 +19903,7 @@ var require_stringify = __commonJS({
       var step = 0;
       var findFlag = false;
       while ((tmpSc = tmpSc.get(sentinel)) !== void 0 && !findFlag) {
-        var pos = tmpSc.get(object);
+        var pos = tmpSc.get(object2);
         step += 1;
         if (typeof pos !== "undefined") {
           if (pos === step) {
@@ -19971,7 +19971,7 @@ var require_stringify = __commonJS({
         }
         var encodedKey = allowDots && encodeDotInKeys ? String(key).replace(/\./g, "%2E") : String(key);
         var keyPrefix = isArray(obj) ? typeof generateArrayPrefix === "function" ? generateArrayPrefix(adjustedPrefix, encodedKey) : adjustedPrefix : adjustedPrefix + (allowDots ? "." + encodedKey : "[" + encodedKey + "]");
-        sideChannel.set(object, step);
+        sideChannel.set(object2, step);
         var valueSideChannel = getSideChannel();
         valueSideChannel.set(sentinel, sideChannel);
         pushToArray(values, stringify2(
@@ -20063,8 +20063,8 @@ var require_stringify = __commonJS({
         strictNullHandling: typeof opts.strictNullHandling === "boolean" ? opts.strictNullHandling : defaults.strictNullHandling
       };
     }, "normalizeStringifyOptions");
-    module.exports = function(object, opts) {
-      var obj = object;
+    module.exports = function(object2, opts) {
+      var obj = object2;
       var options = normalizeStringifyOptions(opts);
       var objKeys;
       var filter;
@@ -20425,11 +20425,11 @@ var require_parse = __commonJS({
         segments[segments.length] = parent;
       }
       var n = key.length;
-      var open = first;
+      var open2 = first;
       var collected = 0;
-      while (open >= 0 && collected < options.depth) {
+      while (open2 >= 0 && collected < options.depth) {
         var level = 1;
-        var i = open + 1;
+        var i = open2 + 1;
         var close = -1;
         while (i < n && close < 0) {
           var cu = key.charCodeAt(i);
@@ -20444,23 +20444,23 @@ var require_parse = __commonJS({
           i += 1;
         }
         if (close < 0) {
-          segments[segments.length] = "[" + key.slice(open) + "]";
+          segments[segments.length] = "[" + key.slice(open2) + "]";
           return segments;
         }
-        var seg = key.slice(open, close + 1);
+        var seg = key.slice(open2, close + 1);
         var content = seg.slice(1, -1);
         if (!options.plainObjects && has.call(Object.prototype, content) && !options.allowPrototypes) {
           return;
         }
         segments[segments.length] = seg;
         collected += 1;
-        open = key.indexOf("[", close + 1);
+        open2 = key.indexOf("[", close + 1);
       }
-      if (open >= 0) {
+      if (open2 >= 0) {
         if (options.strictDepth === true) {
           throw new RangeError("Input depth exceeded depth option of " + options.depth + " and strictDepth is true");
         }
-        segments[segments.length] = "[" + key.slice(open) + "]";
+        segments[segments.length] = "[" + key.slice(open2) + "]";
       }
       return segments;
     }, "splitKeyIntoSegments");
@@ -20653,8 +20653,8 @@ var require_lodash2 = __commonJS({
     }
     __name(arraySome, "arraySome");
     function baseProperty(key) {
-      return function(object) {
-        return object == null ? void 0 : object[key];
+      return function(object2) {
+        return object2 == null ? void 0 : object2[key];
       };
     }
     __name(baseProperty, "baseProperty");
@@ -20672,8 +20672,8 @@ var require_lodash2 = __commonJS({
       };
     }
     __name(baseUnary, "baseUnary");
-    function getValue(object, key) {
-      return object == null ? void 0 : object[key];
+    function getValue(object2, key) {
+      return object2 == null ? void 0 : object2[key];
     }
     __name(getValue, "getValue");
     function isHostObject(value) {
@@ -20955,26 +20955,26 @@ var require_lodash2 = __commonJS({
       return -1;
     }
     __name(assocIndexOf, "assocIndexOf");
-    function baseGet(object, path9) {
-      path9 = isKey(path9, object) ? [path9] : castPath(path9);
+    function baseGet(object2, path9) {
+      path9 = isKey(path9, object2) ? [path9] : castPath(path9);
       var index = 0, length = path9.length;
-      while (object != null && index < length) {
-        object = object[toKey(path9[index++])];
+      while (object2 != null && index < length) {
+        object2 = object2[toKey(path9[index++])];
       }
-      return index && index == length ? object : void 0;
+      return index && index == length ? object2 : void 0;
     }
     __name(baseGet, "baseGet");
-    function baseGetAllKeys(object, keysFunc, symbolsFunc) {
-      var result = keysFunc(object);
-      return isArray(object) ? result : arrayPush(result, symbolsFunc(object));
+    function baseGetAllKeys(object2, keysFunc, symbolsFunc) {
+      var result = keysFunc(object2);
+      return isArray(object2) ? result : arrayPush(result, symbolsFunc(object2));
     }
     __name(baseGetAllKeys, "baseGetAllKeys");
     function baseGetTag(value) {
       return objectToString.call(value);
     }
     __name(baseGetTag, "baseGetTag");
-    function baseHasIn(object, key) {
-      return object != null && key in Object(object);
+    function baseHasIn(object2, key) {
+      return object2 != null && key in Object(object2);
     }
     __name(baseHasIn, "baseHasIn");
     function baseIsEqual(value, other, customizer, bitmask, stack) {
@@ -20987,25 +20987,25 @@ var require_lodash2 = __commonJS({
       return baseIsEqualDeep(value, other, baseIsEqual, customizer, bitmask, stack);
     }
     __name(baseIsEqual, "baseIsEqual");
-    function baseIsEqualDeep(object, other, equalFunc, customizer, bitmask, stack) {
-      var objIsArr = isArray(object), othIsArr = isArray(other), objTag = arrayTag, othTag = arrayTag;
+    function baseIsEqualDeep(object2, other, equalFunc, customizer, bitmask, stack) {
+      var objIsArr = isArray(object2), othIsArr = isArray(other), objTag = arrayTag, othTag = arrayTag;
       if (!objIsArr) {
-        objTag = getTag(object);
+        objTag = getTag(object2);
         objTag = objTag == argsTag ? objectTag : objTag;
       }
       if (!othIsArr) {
         othTag = getTag(other);
         othTag = othTag == argsTag ? objectTag : othTag;
       }
-      var objIsObj = objTag == objectTag && !isHostObject(object), othIsObj = othTag == objectTag && !isHostObject(other), isSameTag = objTag == othTag;
+      var objIsObj = objTag == objectTag && !isHostObject(object2), othIsObj = othTag == objectTag && !isHostObject(other), isSameTag = objTag == othTag;
       if (isSameTag && !objIsObj) {
         stack || (stack = new Stack());
-        return objIsArr || isTypedArray(object) ? equalArrays(object, other, equalFunc, customizer, bitmask, stack) : equalByTag(object, other, objTag, equalFunc, customizer, bitmask, stack);
+        return objIsArr || isTypedArray(object2) ? equalArrays(object2, other, equalFunc, customizer, bitmask, stack) : equalByTag(object2, other, objTag, equalFunc, customizer, bitmask, stack);
       }
       if (!(bitmask & PARTIAL_COMPARE_FLAG)) {
-        var objIsWrapped = objIsObj && hasOwnProperty.call(object, "__wrapped__"), othIsWrapped = othIsObj && hasOwnProperty.call(other, "__wrapped__");
+        var objIsWrapped = objIsObj && hasOwnProperty.call(object2, "__wrapped__"), othIsWrapped = othIsObj && hasOwnProperty.call(other, "__wrapped__");
         if (objIsWrapped || othIsWrapped) {
-          var objUnwrapped = objIsWrapped ? object.value() : object, othUnwrapped = othIsWrapped ? other.value() : other;
+          var objUnwrapped = objIsWrapped ? object2.value() : object2, othUnwrapped = othIsWrapped ? other.value() : other;
           stack || (stack = new Stack());
           return equalFunc(objUnwrapped, othUnwrapped, customizer, bitmask, stack);
         }
@@ -21014,32 +21014,32 @@ var require_lodash2 = __commonJS({
         return false;
       }
       stack || (stack = new Stack());
-      return equalObjects(object, other, equalFunc, customizer, bitmask, stack);
+      return equalObjects(object2, other, equalFunc, customizer, bitmask, stack);
     }
     __name(baseIsEqualDeep, "baseIsEqualDeep");
-    function baseIsMatch(object, source, matchData, customizer) {
+    function baseIsMatch(object2, source, matchData, customizer) {
       var index = matchData.length, length = index, noCustomizer = !customizer;
-      if (object == null) {
+      if (object2 == null) {
         return !length;
       }
-      object = Object(object);
+      object2 = Object(object2);
       while (index--) {
         var data = matchData[index];
-        if (noCustomizer && data[2] ? data[1] !== object[data[0]] : !(data[0] in object)) {
+        if (noCustomizer && data[2] ? data[1] !== object2[data[0]] : !(data[0] in object2)) {
           return false;
         }
       }
       while (++index < length) {
         data = matchData[index];
-        var key = data[0], objValue = object[key], srcValue = data[1];
+        var key = data[0], objValue = object2[key], srcValue = data[1];
         if (noCustomizer && data[2]) {
-          if (objValue === void 0 && !(key in object)) {
+          if (objValue === void 0 && !(key in object2)) {
             return false;
           }
         } else {
           var stack = new Stack();
           if (customizer) {
-            var result = customizer(objValue, srcValue, key, object, source, stack);
+            var result = customizer(objValue, srcValue, key, object2, source, stack);
           }
           if (!(result === void 0 ? baseIsEqual(srcValue, objValue, customizer, UNORDERED_COMPARE_FLAG | PARTIAL_COMPARE_FLAG, stack) : result)) {
             return false;
@@ -21074,26 +21074,26 @@ var require_lodash2 = __commonJS({
       return property(value);
     }
     __name(baseIteratee, "baseIteratee");
-    function baseKeys(object) {
-      if (!isPrototype(object)) {
-        return nativeKeys(object);
+    function baseKeys(object2) {
+      if (!isPrototype(object2)) {
+        return nativeKeys(object2);
       }
       var result = [];
-      for (var key in Object(object)) {
-        if (hasOwnProperty.call(object, key) && key != "constructor") {
+      for (var key in Object(object2)) {
+        if (hasOwnProperty.call(object2, key) && key != "constructor") {
           result.push(key);
         }
       }
       return result;
     }
     __name(baseKeys, "baseKeys");
-    function baseKeysIn(object) {
-      if (!isObject(object)) {
-        return nativeKeysIn(object);
+    function baseKeysIn(object2) {
+      if (!isObject(object2)) {
+        return nativeKeysIn(object2);
       }
-      var isProto = isPrototype(object), result = [];
-      for (var key in object) {
-        if (!(key == "constructor" && (isProto || !hasOwnProperty.call(object, key)))) {
+      var isProto = isPrototype(object2), result = [];
+      for (var key in object2) {
+        if (!(key == "constructor" && (isProto || !hasOwnProperty.call(object2, key)))) {
           result.push(key);
         }
       }
@@ -21105,8 +21105,8 @@ var require_lodash2 = __commonJS({
       if (matchData.length == 1 && matchData[0][2]) {
         return matchesStrictComparable(matchData[0][0], matchData[0][1]);
       }
-      return function(object) {
-        return object === source || baseIsMatch(object, source, matchData);
+      return function(object2) {
+        return object2 === source || baseIsMatch(object2, source, matchData);
       };
     }
     __name(baseMatches, "baseMatches");
@@ -21114,16 +21114,16 @@ var require_lodash2 = __commonJS({
       if (isKey(path9) && isStrictComparable(srcValue)) {
         return matchesStrictComparable(toKey(path9), srcValue);
       }
-      return function(object) {
-        var objValue = get(object, path9);
-        return objValue === void 0 && objValue === srcValue ? hasIn(object, path9) : baseIsEqual(srcValue, objValue, void 0, UNORDERED_COMPARE_FLAG | PARTIAL_COMPARE_FLAG);
+      return function(object2) {
+        var objValue = get(object2, path9);
+        return objValue === void 0 && objValue === srcValue ? hasIn(object2, path9) : baseIsEqual(srcValue, objValue, void 0, UNORDERED_COMPARE_FLAG | PARTIAL_COMPARE_FLAG);
       };
     }
     __name(baseMatchesProperty, "baseMatchesProperty");
-    function basePickBy(object, props, predicate) {
+    function basePickBy(object2, props, predicate) {
       var index = -1, length = props.length, result = {};
       while (++index < length) {
-        var key = props[index], value = object[key];
+        var key = props[index], value = object2[key];
         if (predicate(value, key)) {
           result[key] = value;
         }
@@ -21132,8 +21132,8 @@ var require_lodash2 = __commonJS({
     }
     __name(basePickBy, "basePickBy");
     function basePropertyDeep(path9) {
-      return function(object) {
-        return baseGet(object, path9);
+      return function(object2) {
+        return baseGet(object2, path9);
       };
     }
     __name(basePropertyDeep, "basePropertyDeep");
@@ -21195,55 +21195,55 @@ var require_lodash2 = __commonJS({
       return result;
     }
     __name(equalArrays, "equalArrays");
-    function equalByTag(object, other, tag, equalFunc, customizer, bitmask, stack) {
+    function equalByTag(object2, other, tag, equalFunc, customizer, bitmask, stack) {
       switch (tag) {
         case dataViewTag:
-          if (object.byteLength != other.byteLength || object.byteOffset != other.byteOffset) {
+          if (object2.byteLength != other.byteLength || object2.byteOffset != other.byteOffset) {
             return false;
           }
-          object = object.buffer;
+          object2 = object2.buffer;
           other = other.buffer;
         case arrayBufferTag:
-          if (object.byteLength != other.byteLength || !equalFunc(new Uint8Array2(object), new Uint8Array2(other))) {
+          if (object2.byteLength != other.byteLength || !equalFunc(new Uint8Array2(object2), new Uint8Array2(other))) {
             return false;
           }
           return true;
         case boolTag:
         case dateTag:
         case numberTag:
-          return eq(+object, +other);
+          return eq(+object2, +other);
         case errorTag:
-          return object.name == other.name && object.message == other.message;
+          return object2.name == other.name && object2.message == other.message;
         case regexpTag:
         case stringTag:
-          return object == other + "";
+          return object2 == other + "";
         case mapTag:
           var convert = mapToArray;
         case setTag:
           var isPartial = bitmask & PARTIAL_COMPARE_FLAG;
           convert || (convert = setToArray);
-          if (object.size != other.size && !isPartial) {
+          if (object2.size != other.size && !isPartial) {
             return false;
           }
-          var stacked = stack.get(object);
+          var stacked = stack.get(object2);
           if (stacked) {
             return stacked == other;
           }
           bitmask |= UNORDERED_COMPARE_FLAG;
-          stack.set(object, other);
-          var result = equalArrays(convert(object), convert(other), equalFunc, customizer, bitmask, stack);
-          stack["delete"](object);
+          stack.set(object2, other);
+          var result = equalArrays(convert(object2), convert(other), equalFunc, customizer, bitmask, stack);
+          stack["delete"](object2);
           return result;
         case symbolTag:
           if (symbolValueOf) {
-            return symbolValueOf.call(object) == symbolValueOf.call(other);
+            return symbolValueOf.call(object2) == symbolValueOf.call(other);
           }
       }
       return false;
     }
     __name(equalByTag, "equalByTag");
-    function equalObjects(object, other, equalFunc, customizer, bitmask, stack) {
-      var isPartial = bitmask & PARTIAL_COMPARE_FLAG, objProps = keys(object), objLength = objProps.length, othProps = keys(other), othLength = othProps.length;
+    function equalObjects(object2, other, equalFunc, customizer, bitmask, stack) {
+      var isPartial = bitmask & PARTIAL_COMPARE_FLAG, objProps = keys(object2), objLength = objProps.length, othProps = keys(other), othLength = othProps.length;
       if (objLength != othLength && !isPartial) {
         return false;
       }
@@ -21254,19 +21254,19 @@ var require_lodash2 = __commonJS({
           return false;
         }
       }
-      var stacked = stack.get(object);
+      var stacked = stack.get(object2);
       if (stacked && stack.get(other)) {
         return stacked == other;
       }
       var result = true;
-      stack.set(object, other);
-      stack.set(other, object);
+      stack.set(object2, other);
+      stack.set(other, object2);
       var skipCtor = isPartial;
       while (++index < objLength) {
         key = objProps[index];
-        var objValue = object[key], othValue = other[key];
+        var objValue = object2[key], othValue = other[key];
         if (customizer) {
-          var compared = isPartial ? customizer(othValue, objValue, key, other, object, stack) : customizer(objValue, othValue, key, object, other, stack);
+          var compared = isPartial ? customizer(othValue, objValue, key, other, object2, stack) : customizer(objValue, othValue, key, object2, other, stack);
         }
         if (!(compared === void 0 ? objValue === othValue || equalFunc(objValue, othValue, customizer, bitmask, stack) : compared)) {
           result = false;
@@ -21275,18 +21275,18 @@ var require_lodash2 = __commonJS({
         skipCtor || (skipCtor = key == "constructor");
       }
       if (result && !skipCtor) {
-        var objCtor = object.constructor, othCtor = other.constructor;
-        if (objCtor != othCtor && ("constructor" in object && "constructor" in other) && !(typeof objCtor == "function" && objCtor instanceof objCtor && typeof othCtor == "function" && othCtor instanceof othCtor)) {
+        var objCtor = object2.constructor, othCtor = other.constructor;
+        if (objCtor != othCtor && ("constructor" in object2 && "constructor" in other) && !(typeof objCtor == "function" && objCtor instanceof objCtor && typeof othCtor == "function" && othCtor instanceof othCtor)) {
           result = false;
         }
       }
-      stack["delete"](object);
+      stack["delete"](object2);
       stack["delete"](other);
       return result;
     }
     __name(equalObjects, "equalObjects");
-    function getAllKeysIn(object) {
-      return baseGetAllKeys(object, keysIn, getSymbolsIn);
+    function getAllKeysIn(object2) {
+      return baseGetAllKeys(object2, keysIn, getSymbolsIn);
     }
     __name(getAllKeysIn, "getAllKeysIn");
     function getMapData(map, key) {
@@ -21294,26 +21294,26 @@ var require_lodash2 = __commonJS({
       return isKeyable(key) ? data[typeof key == "string" ? "string" : "hash"] : data.map;
     }
     __name(getMapData, "getMapData");
-    function getMatchData(object) {
-      var result = keys(object), length = result.length;
+    function getMatchData(object2) {
+      var result = keys(object2), length = result.length;
       while (length--) {
-        var key = result[length], value = object[key];
+        var key = result[length], value = object2[key];
         result[length] = [key, value, isStrictComparable(value)];
       }
       return result;
     }
     __name(getMatchData, "getMatchData");
-    function getNative(object, key) {
-      var value = getValue(object, key);
+    function getNative(object2, key) {
+      var value = getValue(object2, key);
       return baseIsNative(value) ? value : void 0;
     }
     __name(getNative, "getNative");
     var getSymbols = nativeGetSymbols ? overArg(nativeGetSymbols, Object) : stubArray;
-    var getSymbolsIn = !nativeGetSymbols ? stubArray : function(object) {
+    var getSymbolsIn = !nativeGetSymbols ? stubArray : function(object2) {
       var result = [];
-      while (object) {
-        arrayPush(result, getSymbols(object));
-        object = getPrototype(object);
+      while (object2) {
+        arrayPush(result, getSymbols(object2));
+        object2 = getPrototype(object2);
       }
       return result;
     };
@@ -21338,21 +21338,21 @@ var require_lodash2 = __commonJS({
         return result;
       }, "getTag");
     }
-    function hasPath(object, path9, hasFunc) {
-      path9 = isKey(path9, object) ? [path9] : castPath(path9);
+    function hasPath(object2, path9, hasFunc) {
+      path9 = isKey(path9, object2) ? [path9] : castPath(path9);
       var result, index = -1, length = path9.length;
       while (++index < length) {
         var key = toKey(path9[index]);
-        if (!(result = object != null && hasFunc(object, key))) {
+        if (!(result = object2 != null && hasFunc(object2, key))) {
           break;
         }
-        object = object[key];
+        object2 = object2[key];
       }
       if (result) {
         return result;
       }
-      var length = object ? object.length : 0;
-      return !!length && isLength(length) && isIndex(key, length) && (isArray(object) || isArguments(object));
+      var length = object2 ? object2.length : 0;
+      return !!length && isLength(length) && isIndex(key, length) && (isArray(object2) || isArguments(object2));
     }
     __name(hasPath, "hasPath");
     function isIndex(value, length) {
@@ -21360,7 +21360,7 @@ var require_lodash2 = __commonJS({
       return !!length && (typeof value == "number" || reIsUint.test(value)) && (value > -1 && value % 1 == 0 && value < length);
     }
     __name(isIndex, "isIndex");
-    function isKey(value, object) {
+    function isKey(value, object2) {
       if (isArray(value)) {
         return false;
       }
@@ -21368,7 +21368,7 @@ var require_lodash2 = __commonJS({
       if (type == "number" || type == "symbol" || type == "boolean" || value == null || isSymbol(value)) {
         return true;
       }
-      return reIsPlainProp.test(value) || !reIsDeepProp.test(value) || object != null && value in Object(object);
+      return reIsPlainProp.test(value) || !reIsDeepProp.test(value) || object2 != null && value in Object(object2);
     }
     __name(isKey, "isKey");
     function isKeyable(value) {
@@ -21390,18 +21390,18 @@ var require_lodash2 = __commonJS({
     }
     __name(isStrictComparable, "isStrictComparable");
     function matchesStrictComparable(key, srcValue) {
-      return function(object) {
-        if (object == null) {
+      return function(object2) {
+        if (object2 == null) {
           return false;
         }
-        return object[key] === srcValue && (srcValue !== void 0 || key in Object(object));
+        return object2[key] === srcValue && (srcValue !== void 0 || key in Object(object2));
       };
     }
     __name(matchesStrictComparable, "matchesStrictComparable");
-    function nativeKeysIn(object) {
+    function nativeKeysIn(object2) {
       var result = [];
-      if (object != null) {
-        for (var key in Object(object)) {
+      if (object2 != null) {
+        for (var key in Object(object2)) {
           result.push(key);
         }
       }
@@ -21503,25 +21503,25 @@ var require_lodash2 = __commonJS({
       return value == null ? "" : baseToString(value);
     }
     __name(toString, "toString");
-    function get(object, path9, defaultValue) {
-      var result = object == null ? void 0 : baseGet(object, path9);
+    function get(object2, path9, defaultValue) {
+      var result = object2 == null ? void 0 : baseGet(object2, path9);
       return result === void 0 ? defaultValue : result;
     }
     __name(get, "get");
-    function hasIn(object, path9) {
-      return object != null && hasPath(object, path9, baseHasIn);
+    function hasIn(object2, path9) {
+      return object2 != null && hasPath(object2, path9, baseHasIn);
     }
     __name(hasIn, "hasIn");
-    function keys(object) {
-      return isArrayLike(object) ? arrayLikeKeys(object) : baseKeys(object);
+    function keys(object2) {
+      return isArrayLike(object2) ? arrayLikeKeys(object2) : baseKeys(object2);
     }
     __name(keys, "keys");
-    function keysIn(object) {
-      return isArrayLike(object) ? arrayLikeKeys(object, true) : baseKeysIn(object);
+    function keysIn(object2) {
+      return isArrayLike(object2) ? arrayLikeKeys(object2, true) : baseKeysIn(object2);
     }
     __name(keysIn, "keysIn");
-    function pickBy(object, predicate) {
-      return object == null ? {} : basePickBy(object, getAllKeysIn(object), baseIteratee(predicate));
+    function pickBy(object2, predicate) {
+      return object2 == null ? {} : basePickBy(object2, getAllKeysIn(object2), baseIteratee(predicate));
     }
     __name(pickBy, "pickBy");
     function identity(value) {
@@ -21629,8 +21629,8 @@ var require_lodash3 = __commonJS({
       };
     }
     __name(baseUnary, "baseUnary");
-    function getValue(object, key) {
-      return object == null ? void 0 : object[key];
+    function getValue(object2, key) {
+      return object2 == null ? void 0 : object2[key];
     }
     __name(getValue, "getValue");
     function overArg(func, transform) {
@@ -21677,9 +21677,9 @@ var require_lodash3 = __commonJS({
     var Map2 = getNative(root, "Map");
     var nativeCreate = getNative(Object, "create");
     var baseCreate = /* @__PURE__ */ (function() {
-      function object() {
+      function object2() {
       }
-      __name(object, "object");
+      __name(object2, "object");
       return function(proto) {
         if (!isObject(proto)) {
           return {};
@@ -21687,9 +21687,9 @@ var require_lodash3 = __commonJS({
         if (objectCreate) {
           return objectCreate(proto);
         }
-        object.prototype = proto;
-        var result = new object();
-        object.prototype = void 0;
+        object2.prototype = proto;
+        var result = new object2();
+        object2.prototype = void 0;
         return result;
       };
     })();
@@ -21896,16 +21896,16 @@ var require_lodash3 = __commonJS({
       return result;
     }
     __name(arrayLikeKeys, "arrayLikeKeys");
-    function assignMergeValue(object, key, value) {
-      if (value !== void 0 && !eq(object[key], value) || value === void 0 && !(key in object)) {
-        baseAssignValue(object, key, value);
+    function assignMergeValue(object2, key, value) {
+      if (value !== void 0 && !eq(object2[key], value) || value === void 0 && !(key in object2)) {
+        baseAssignValue(object2, key, value);
       }
     }
     __name(assignMergeValue, "assignMergeValue");
-    function assignValue(object, key, value) {
-      var objValue = object[key];
-      if (!(hasOwnProperty.call(object, key) && eq(objValue, value)) || value === void 0 && !(key in object)) {
-        baseAssignValue(object, key, value);
+    function assignValue(object2, key, value) {
+      var objValue = object2[key];
+      if (!(hasOwnProperty.call(object2, key) && eq(objValue, value)) || value === void 0 && !(key in object2)) {
+        baseAssignValue(object2, key, value);
       }
     }
     __name(assignValue, "assignValue");
@@ -21919,16 +21919,16 @@ var require_lodash3 = __commonJS({
       return -1;
     }
     __name(assocIndexOf, "assocIndexOf");
-    function baseAssignValue(object, key, value) {
+    function baseAssignValue(object2, key, value) {
       if (key == "__proto__" && defineProperty) {
-        defineProperty(object, key, {
+        defineProperty(object2, key, {
           "configurable": true,
           "enumerable": true,
           "value": value,
           "writable": true
         });
       } else {
-        object[key] = value;
+        object2[key] = value;
       }
     }
     __name(baseAssignValue, "baseAssignValue");
@@ -21956,44 +21956,44 @@ var require_lodash3 = __commonJS({
       return isObjectLike(value) && isLength(value.length) && !!typedArrayTags[baseGetTag(value)];
     }
     __name(baseIsTypedArray, "baseIsTypedArray");
-    function baseKeysIn(object) {
-      if (!isObject(object)) {
-        return nativeKeysIn(object);
+    function baseKeysIn(object2) {
+      if (!isObject(object2)) {
+        return nativeKeysIn(object2);
       }
-      var isProto = isPrototype(object), result = [];
-      for (var key in object) {
-        if (!(key == "constructor" && (isProto || !hasOwnProperty.call(object, key)))) {
+      var isProto = isPrototype(object2), result = [];
+      for (var key in object2) {
+        if (!(key == "constructor" && (isProto || !hasOwnProperty.call(object2, key)))) {
           result.push(key);
         }
       }
       return result;
     }
     __name(baseKeysIn, "baseKeysIn");
-    function baseMerge(object, source, srcIndex, customizer, stack) {
-      if (object === source) {
+    function baseMerge(object2, source, srcIndex, customizer, stack) {
+      if (object2 === source) {
         return;
       }
       baseFor(source, function(srcValue, key) {
         stack || (stack = new Stack());
         if (isObject(srcValue)) {
-          baseMergeDeep(object, source, key, srcIndex, baseMerge, customizer, stack);
+          baseMergeDeep(object2, source, key, srcIndex, baseMerge, customizer, stack);
         } else {
-          var newValue = customizer ? customizer(safeGet(object, key), srcValue, key + "", object, source, stack) : void 0;
+          var newValue = customizer ? customizer(safeGet(object2, key), srcValue, key + "", object2, source, stack) : void 0;
           if (newValue === void 0) {
             newValue = srcValue;
           }
-          assignMergeValue(object, key, newValue);
+          assignMergeValue(object2, key, newValue);
         }
       }, keysIn);
     }
     __name(baseMerge, "baseMerge");
-    function baseMergeDeep(object, source, key, srcIndex, mergeFunc, customizer, stack) {
-      var objValue = safeGet(object, key), srcValue = safeGet(source, key), stacked = stack.get(srcValue);
+    function baseMergeDeep(object2, source, key, srcIndex, mergeFunc, customizer, stack) {
+      var objValue = safeGet(object2, key), srcValue = safeGet(source, key), stacked = stack.get(srcValue);
       if (stacked) {
-        assignMergeValue(object, key, stacked);
+        assignMergeValue(object2, key, stacked);
         return;
       }
-      var newValue = customizer ? customizer(objValue, srcValue, key + "", object, source, stack) : void 0;
+      var newValue = customizer ? customizer(objValue, srcValue, key + "", object2, source, stack) : void 0;
       var isCommon = newValue === void 0;
       if (isCommon) {
         var isArr = isArray(srcValue), isBuff = !isArr && isBuffer(srcValue), isTyped = !isArr && !isBuff && isTypedArray(srcValue);
@@ -22028,7 +22028,7 @@ var require_lodash3 = __commonJS({
         mergeFunc(newValue, srcValue, srcIndex, customizer, stack);
         stack["delete"](srcValue);
       }
-      assignMergeValue(object, key, newValue);
+      assignMergeValue(object2, key, newValue);
     }
     __name(baseMergeDeep, "baseMergeDeep");
     function baseRest(func, start) {
@@ -22072,54 +22072,54 @@ var require_lodash3 = __commonJS({
       return array;
     }
     __name(copyArray, "copyArray");
-    function copyObject(source, props, object, customizer) {
-      var isNew = !object;
-      object || (object = {});
+    function copyObject(source, props, object2, customizer) {
+      var isNew = !object2;
+      object2 || (object2 = {});
       var index = -1, length = props.length;
       while (++index < length) {
         var key = props[index];
-        var newValue = customizer ? customizer(object[key], source[key], key, object, source) : void 0;
+        var newValue = customizer ? customizer(object2[key], source[key], key, object2, source) : void 0;
         if (newValue === void 0) {
           newValue = source[key];
         }
         if (isNew) {
-          baseAssignValue(object, key, newValue);
+          baseAssignValue(object2, key, newValue);
         } else {
-          assignValue(object, key, newValue);
+          assignValue(object2, key, newValue);
         }
       }
-      return object;
+      return object2;
     }
     __name(copyObject, "copyObject");
     function createAssigner(assigner) {
-      return baseRest(function(object, sources) {
+      return baseRest(function(object2, sources) {
         var index = -1, length = sources.length, customizer = length > 1 ? sources[length - 1] : void 0, guard = length > 2 ? sources[2] : void 0;
         customizer = assigner.length > 3 && typeof customizer == "function" ? (length--, customizer) : void 0;
         if (guard && isIterateeCall(sources[0], sources[1], guard)) {
           customizer = length < 3 ? void 0 : customizer;
           length = 1;
         }
-        object = Object(object);
+        object2 = Object(object2);
         while (++index < length) {
           var source = sources[index];
           if (source) {
-            assigner(object, source, index, customizer);
+            assigner(object2, source, index, customizer);
           }
         }
-        return object;
+        return object2;
       });
     }
     __name(createAssigner, "createAssigner");
     function createBaseFor(fromRight) {
-      return function(object, iteratee, keysFunc) {
-        var index = -1, iterable = Object(object), props = keysFunc(object), length = props.length;
+      return function(object2, iteratee, keysFunc) {
+        var index = -1, iterable = Object(object2), props = keysFunc(object2), length = props.length;
         while (length--) {
           var key = props[fromRight ? length : ++index];
           if (iteratee(iterable[key], key, iterable) === false) {
             break;
           }
         }
-        return object;
+        return object2;
       };
     }
     __name(createBaseFor, "createBaseFor");
@@ -22128,8 +22128,8 @@ var require_lodash3 = __commonJS({
       return isKeyable(key) ? data[typeof key == "string" ? "string" : "hash"] : data.map;
     }
     __name(getMapData, "getMapData");
-    function getNative(object, key) {
-      var value = getValue(object, key);
+    function getNative(object2, key) {
+      var value = getValue(object2, key);
       return baseIsNative(value) ? value : void 0;
     }
     __name(getNative, "getNative");
@@ -22151,8 +22151,8 @@ var require_lodash3 = __commonJS({
       return result;
     }
     __name(getRawTag, "getRawTag");
-    function initCloneObject(object) {
-      return typeof object.constructor == "function" && !isPrototype(object) ? baseCreate(getPrototype(object)) : {};
+    function initCloneObject(object2) {
+      return typeof object2.constructor == "function" && !isPrototype(object2) ? baseCreate(getPrototype(object2)) : {};
     }
     __name(initCloneObject, "initCloneObject");
     function isIndex(value, length) {
@@ -22161,13 +22161,13 @@ var require_lodash3 = __commonJS({
       return !!length && (type == "number" || type != "symbol" && reIsUint.test(value)) && (value > -1 && value % 1 == 0 && value < length);
     }
     __name(isIndex, "isIndex");
-    function isIterateeCall(value, index, object) {
-      if (!isObject(object)) {
+    function isIterateeCall(value, index, object2) {
+      if (!isObject(object2)) {
         return false;
       }
       var type = typeof index;
-      if (type == "number" ? isArrayLike(object) && isIndex(index, object.length) : type == "string" && index in object) {
-        return eq(object[index], value);
+      if (type == "number" ? isArrayLike(object2) && isIndex(index, object2.length) : type == "string" && index in object2) {
+        return eq(object2[index], value);
       }
       return false;
     }
@@ -22186,10 +22186,10 @@ var require_lodash3 = __commonJS({
       return value === proto;
     }
     __name(isPrototype, "isPrototype");
-    function nativeKeysIn(object) {
+    function nativeKeysIn(object2) {
       var result = [];
-      if (object != null) {
-        for (var key in Object(object)) {
+      if (object2 != null) {
+        for (var key in Object(object2)) {
           result.push(key);
         }
       }
@@ -22217,14 +22217,14 @@ var require_lodash3 = __commonJS({
       };
     }
     __name(overRest, "overRest");
-    function safeGet(object, key) {
-      if (key === "constructor" && typeof object[key] === "function") {
+    function safeGet(object2, key) {
+      if (key === "constructor" && typeof object2[key] === "function") {
         return;
       }
       if (key == "__proto__") {
         return;
       }
-      return object[key];
+      return object2[key];
     }
     __name(safeGet, "safeGet");
     var setToString = shortOut(baseSetToString);
@@ -22315,12 +22315,12 @@ var require_lodash3 = __commonJS({
       return copyObject(value, keysIn(value));
     }
     __name(toPlainObject, "toPlainObject");
-    function keysIn(object) {
-      return isArrayLike(object) ? arrayLikeKeys(object, true) : baseKeysIn(object);
+    function keysIn(object2) {
+      return isArrayLike(object2) ? arrayLikeKeys(object2, true) : baseKeysIn(object2);
     }
     __name(keysIn, "keysIn");
-    var merge = createAssigner(function(object, source, srcIndex) {
-      baseMerge(object, source, srcIndex);
+    var merge = createAssigner(function(object2, source, srcIndex) {
+      baseMerge(object2, source, srcIndex);
     });
     function constant(value) {
       return function() {
@@ -24647,7 +24647,7 @@ var require_websocket = __commonJS({
     var net = __require("net");
     var querystring = __require("querystring");
     var tls = __require("tls");
-    var { randomBytes, createHash } = __require("crypto");
+    var { randomBytes, createHash: createHash3 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate = require_permessage_deflate();
@@ -25347,7 +25347,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash("sha1").update(key + GUID).digest("base64");
+        const digest = createHash3("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -25668,7 +25668,7 @@ var require_stream = __commonJS({
       };
       duplex._final = function(callback) {
         if (ws.readyState === ws.CONNECTING) {
-          ws.once("open", /* @__PURE__ */ __name(function open() {
+          ws.once("open", /* @__PURE__ */ __name(function open2() {
             duplex._final(callback);
           }, "open"));
           return;
@@ -25689,7 +25689,7 @@ var require_stream = __commonJS({
       };
       duplex._write = function(chunk, encoding, callback) {
         if (ws.readyState === ws.CONNECTING) {
-          ws.once("open", /* @__PURE__ */ __name(function open() {
+          ws.once("open", /* @__PURE__ */ __name(function open2() {
             duplex._write(chunk, encoding, callback);
           }, "open"));
           return;
@@ -25758,7 +25758,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter = __require("events");
     var http = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash } = __require("crypto");
+    var { createHash: createHash3 } = __require("crypto");
     var extension = require_extension();
     var PerMessageDeflate = require_permessage_deflate();
     var subprotocol = require_subprotocol();
@@ -26071,7 +26071,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash("sha1").update(key + GUID).digest("base64");
+        const digest = createHash3("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -123416,29 +123416,29 @@ var require_lib3 = __commonJS({
             return "value: string expected";
           return null;
         }, "verify");
-        Header.fromObject = /* @__PURE__ */ __name(function fromObject(object) {
-          if (object instanceof $root.pbbp2.Header)
-            return object;
+        Header.fromObject = /* @__PURE__ */ __name(function fromObject(object2) {
+          if (object2 instanceof $root.pbbp2.Header)
+            return object2;
           let message = new $root.pbbp2.Header();
-          if (object.key != null)
-            message.key = String(object.key);
-          if (object.value != null)
-            message.value = String(object.value);
+          if (object2.key != null)
+            message.key = String(object2.key);
+          if (object2.value != null)
+            message.value = String(object2.value);
           return message;
         }, "fromObject");
         Header.toObject = /* @__PURE__ */ __name(function toObject(message, options) {
           if (!options)
             options = {};
-          let object = {};
+          let object2 = {};
           if (options.defaults) {
-            object.key = "";
-            object.value = "";
+            object2.key = "";
+            object2.value = "";
           }
           if (message.key != null && message.hasOwnProperty("key"))
-            object.key = message.key;
+            object2.key = message.key;
           if (message.value != null && message.hasOwnProperty("value"))
-            object.value = message.value;
-          return object;
+            object2.value = message.value;
+          return object2;
         }, "toObject");
         Header.prototype.toJSON = /* @__PURE__ */ __name(function toJSON() {
           return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
@@ -123626,116 +123626,116 @@ var require_lib3 = __commonJS({
           }
           return null;
         }, "verify");
-        Frame.fromObject = /* @__PURE__ */ __name(function fromObject(object) {
-          if (object instanceof $root.pbbp2.Frame)
-            return object;
+        Frame.fromObject = /* @__PURE__ */ __name(function fromObject(object2) {
+          if (object2 instanceof $root.pbbp2.Frame)
+            return object2;
           let message = new $root.pbbp2.Frame();
-          if (object.SeqID != null) {
+          if (object2.SeqID != null) {
             if ($util.Long)
-              (message.SeqID = $util.Long.fromValue(object.SeqID)).unsigned = true;
-            else if (typeof object.SeqID === "string")
-              message.SeqID = parseInt(object.SeqID, 10);
-            else if (typeof object.SeqID === "number")
-              message.SeqID = object.SeqID;
-            else if (typeof object.SeqID === "object")
-              message.SeqID = new $util.LongBits(object.SeqID.low >>> 0, object.SeqID.high >>> 0).toNumber(true);
+              (message.SeqID = $util.Long.fromValue(object2.SeqID)).unsigned = true;
+            else if (typeof object2.SeqID === "string")
+              message.SeqID = parseInt(object2.SeqID, 10);
+            else if (typeof object2.SeqID === "number")
+              message.SeqID = object2.SeqID;
+            else if (typeof object2.SeqID === "object")
+              message.SeqID = new $util.LongBits(object2.SeqID.low >>> 0, object2.SeqID.high >>> 0).toNumber(true);
           }
-          if (object.LogID != null) {
+          if (object2.LogID != null) {
             if ($util.Long)
-              (message.LogID = $util.Long.fromValue(object.LogID)).unsigned = true;
-            else if (typeof object.LogID === "string")
-              message.LogID = parseInt(object.LogID, 10);
-            else if (typeof object.LogID === "number")
-              message.LogID = object.LogID;
-            else if (typeof object.LogID === "object")
-              message.LogID = new $util.LongBits(object.LogID.low >>> 0, object.LogID.high >>> 0).toNumber(true);
+              (message.LogID = $util.Long.fromValue(object2.LogID)).unsigned = true;
+            else if (typeof object2.LogID === "string")
+              message.LogID = parseInt(object2.LogID, 10);
+            else if (typeof object2.LogID === "number")
+              message.LogID = object2.LogID;
+            else if (typeof object2.LogID === "object")
+              message.LogID = new $util.LongBits(object2.LogID.low >>> 0, object2.LogID.high >>> 0).toNumber(true);
           }
-          if (object.service != null)
-            message.service = object.service | 0;
-          if (object.method != null)
-            message.method = object.method | 0;
-          if (object.headers) {
-            if (!Array.isArray(object.headers))
+          if (object2.service != null)
+            message.service = object2.service | 0;
+          if (object2.method != null)
+            message.method = object2.method | 0;
+          if (object2.headers) {
+            if (!Array.isArray(object2.headers))
               throw TypeError(".pbbp2.Frame.headers: array expected");
             message.headers = [];
-            for (let i = 0; i < object.headers.length; ++i) {
-              if (typeof object.headers[i] !== "object")
+            for (let i = 0; i < object2.headers.length; ++i) {
+              if (typeof object2.headers[i] !== "object")
                 throw TypeError(".pbbp2.Frame.headers: object expected");
-              message.headers[i] = $root.pbbp2.Header.fromObject(object.headers[i]);
+              message.headers[i] = $root.pbbp2.Header.fromObject(object2.headers[i]);
             }
           }
-          if (object.payloadEncoding != null)
-            message.payloadEncoding = String(object.payloadEncoding);
-          if (object.payloadType != null)
-            message.payloadType = String(object.payloadType);
-          if (object.payload != null) {
-            if (typeof object.payload === "string")
-              $util.base64.decode(object.payload, message.payload = $util.newBuffer($util.base64.length(object.payload)), 0);
-            else if (object.payload.length >= 0)
-              message.payload = object.payload;
+          if (object2.payloadEncoding != null)
+            message.payloadEncoding = String(object2.payloadEncoding);
+          if (object2.payloadType != null)
+            message.payloadType = String(object2.payloadType);
+          if (object2.payload != null) {
+            if (typeof object2.payload === "string")
+              $util.base64.decode(object2.payload, message.payload = $util.newBuffer($util.base64.length(object2.payload)), 0);
+            else if (object2.payload.length >= 0)
+              message.payload = object2.payload;
           }
-          if (object.LogIDNew != null)
-            message.LogIDNew = String(object.LogIDNew);
+          if (object2.LogIDNew != null)
+            message.LogIDNew = String(object2.LogIDNew);
           return message;
         }, "fromObject");
         Frame.toObject = /* @__PURE__ */ __name(function toObject(message, options) {
           if (!options)
             options = {};
-          let object = {};
+          let object2 = {};
           if (options.arrays || options.defaults)
-            object.headers = [];
+            object2.headers = [];
           if (options.defaults) {
             if ($util.Long) {
               let long = new $util.Long(0, 0, true);
-              object.SeqID = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : long;
+              object2.SeqID = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : long;
             } else
-              object.SeqID = options.longs === String ? "0" : 0;
+              object2.SeqID = options.longs === String ? "0" : 0;
             if ($util.Long) {
               let long = new $util.Long(0, 0, true);
-              object.LogID = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : long;
+              object2.LogID = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : long;
             } else
-              object.LogID = options.longs === String ? "0" : 0;
-            object.service = 0;
-            object.method = 0;
-            object.payloadEncoding = "";
-            object.payloadType = "";
+              object2.LogID = options.longs === String ? "0" : 0;
+            object2.service = 0;
+            object2.method = 0;
+            object2.payloadEncoding = "";
+            object2.payloadType = "";
             if (options.bytes === String)
-              object.payload = "";
+              object2.payload = "";
             else {
-              object.payload = [];
+              object2.payload = [];
               if (options.bytes !== Array)
-                object.payload = $util.newBuffer(object.payload);
+                object2.payload = $util.newBuffer(object2.payload);
             }
-            object.LogIDNew = "";
+            object2.LogIDNew = "";
           }
           if (message.SeqID != null && message.hasOwnProperty("SeqID"))
             if (typeof message.SeqID === "number")
-              object.SeqID = options.longs === String ? String(message.SeqID) : message.SeqID;
+              object2.SeqID = options.longs === String ? String(message.SeqID) : message.SeqID;
             else
-              object.SeqID = options.longs === String ? $util.Long.prototype.toString.call(message.SeqID) : options.longs === Number ? new $util.LongBits(message.SeqID.low >>> 0, message.SeqID.high >>> 0).toNumber(true) : message.SeqID;
+              object2.SeqID = options.longs === String ? $util.Long.prototype.toString.call(message.SeqID) : options.longs === Number ? new $util.LongBits(message.SeqID.low >>> 0, message.SeqID.high >>> 0).toNumber(true) : message.SeqID;
           if (message.LogID != null && message.hasOwnProperty("LogID"))
             if (typeof message.LogID === "number")
-              object.LogID = options.longs === String ? String(message.LogID) : message.LogID;
+              object2.LogID = options.longs === String ? String(message.LogID) : message.LogID;
             else
-              object.LogID = options.longs === String ? $util.Long.prototype.toString.call(message.LogID) : options.longs === Number ? new $util.LongBits(message.LogID.low >>> 0, message.LogID.high >>> 0).toNumber(true) : message.LogID;
+              object2.LogID = options.longs === String ? $util.Long.prototype.toString.call(message.LogID) : options.longs === Number ? new $util.LongBits(message.LogID.low >>> 0, message.LogID.high >>> 0).toNumber(true) : message.LogID;
           if (message.service != null && message.hasOwnProperty("service"))
-            object.service = message.service;
+            object2.service = message.service;
           if (message.method != null && message.hasOwnProperty("method"))
-            object.method = message.method;
+            object2.method = message.method;
           if (message.headers && message.headers.length) {
-            object.headers = [];
+            object2.headers = [];
             for (let j = 0; j < message.headers.length; ++j)
-              object.headers[j] = $root.pbbp2.Header.toObject(message.headers[j], options);
+              object2.headers[j] = $root.pbbp2.Header.toObject(message.headers[j], options);
           }
           if (message.payloadEncoding != null && message.hasOwnProperty("payloadEncoding"))
-            object.payloadEncoding = message.payloadEncoding;
+            object2.payloadEncoding = message.payloadEncoding;
           if (message.payloadType != null && message.hasOwnProperty("payloadType"))
-            object.payloadType = message.payloadType;
+            object2.payloadType = message.payloadType;
           if (message.payload != null && message.hasOwnProperty("payload"))
-            object.payload = options.bytes === String ? $util.base64.encode(message.payload, 0, message.payload.length) : options.bytes === Array ? Array.prototype.slice.call(message.payload) : message.payload;
+            object2.payload = options.bytes === String ? $util.base64.encode(message.payload, 0, message.payload.length) : options.bytes === Array ? Array.prototype.slice.call(message.payload) : message.payload;
           if (message.LogIDNew != null && message.hasOwnProperty("LogIDNew"))
-            object.LogIDNew = message.LogIDNew;
-          return object;
+            object2.LogIDNew = message.LogIDNew;
+          return object2;
         }, "toObject");
         Frame.prototype.toJSON = /* @__PURE__ */ __name(function toJSON() {
           return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
@@ -129819,11 +129819,11 @@ var require_dijkstra = __commonJS({
         var predecessors = {};
         var costs = {};
         costs[s] = 0;
-        var open = dijkstra.PriorityQueue.make();
-        open.push(s, 0);
+        var open2 = dijkstra.PriorityQueue.make();
+        open2.push(s, 0);
         var closest, u, v, cost_of_s_to_u, adjacent_nodes, cost_of_e, cost_of_s_to_u_plus_cost_of_e, cost_of_s_to_v, first_visit;
-        while (!open.empty()) {
-          closest = open.pop();
+        while (!open2.empty()) {
+          closest = open2.pop();
           u = closest.value;
           cost_of_s_to_u = closest.cost;
           adjacent_nodes = graph[u] || {};
@@ -129835,7 +129835,7 @@ var require_dijkstra = __commonJS({
               first_visit = typeof costs[v] === "undefined";
               if (first_visit || cost_of_s_to_v > cost_of_s_to_u_plus_cost_of_e) {
                 costs[v] = cost_of_s_to_u_plus_cost_of_e;
-                open.push(v, cost_of_s_to_u_plus_cost_of_e);
+                open2.push(v, cost_of_s_to_u_plus_cost_of_e);
                 predecessors[v] = u;
               }
             }
@@ -130863,7 +130863,7 @@ var require_crc = __commonJS({
 var require_parser = __commonJS({
   "node_modules/pngjs/lib/parser.js"(exports, module) {
     "use strict";
-    var constants = require_constants2();
+    var constants2 = require_constants2();
     var CrcCalculator = require_crc();
     var Parser = module.exports = function(options, dependencies) {
       this._options = options;
@@ -130874,12 +130874,12 @@ var require_parser = __commonJS({
       this._palette = [];
       this._colorType = 0;
       this._chunks = {};
-      this._chunks[constants.TYPE_IHDR] = this._handleIHDR.bind(this);
-      this._chunks[constants.TYPE_IEND] = this._handleIEND.bind(this);
-      this._chunks[constants.TYPE_IDAT] = this._handleIDAT.bind(this);
-      this._chunks[constants.TYPE_PLTE] = this._handlePLTE.bind(this);
-      this._chunks[constants.TYPE_tRNS] = this._handleTRNS.bind(this);
-      this._chunks[constants.TYPE_gAMA] = this._handleGAMA.bind(this);
+      this._chunks[constants2.TYPE_IHDR] = this._handleIHDR.bind(this);
+      this._chunks[constants2.TYPE_IEND] = this._handleIEND.bind(this);
+      this._chunks[constants2.TYPE_IDAT] = this._handleIDAT.bind(this);
+      this._chunks[constants2.TYPE_PLTE] = this._handlePLTE.bind(this);
+      this._chunks[constants2.TYPE_tRNS] = this._handleTRNS.bind(this);
+      this._chunks[constants2.TYPE_gAMA] = this._handleGAMA.bind(this);
       this.read = dependencies.read;
       this.error = dependencies.error;
       this.metadata = dependencies.metadata;
@@ -130894,10 +130894,10 @@ var require_parser = __commonJS({
       };
     };
     Parser.prototype.start = function() {
-      this.read(constants.PNG_SIGNATURE.length, this._parseSignature.bind(this));
+      this.read(constants2.PNG_SIGNATURE.length, this._parseSignature.bind(this));
     };
     Parser.prototype._parseSignature = function(data) {
-      let signature = constants.PNG_SIGNATURE;
+      let signature = constants2.PNG_SIGNATURE;
       for (let i = 0; i < signature.length; i++) {
         if (data[i] !== signature[i]) {
           this.error(new Error("Invalid file signature"));
@@ -130914,7 +130914,7 @@ var require_parser = __commonJS({
         name += String.fromCharCode(data[i]);
       }
       let ancillary = Boolean(data[4] & 32);
-      if (!this._hasIHDR && type !== constants.TYPE_IHDR) {
+      if (!this._hasIHDR && type !== constants2.TYPE_IHDR) {
         this.error(new Error("Expected IHDR on beggining"));
         return;
       }
@@ -130962,7 +130962,7 @@ var require_parser = __commonJS({
         this.error(new Error("Unsupported bit depth " + depth));
         return;
       }
-      if (!(colorType in constants.COLORTYPE_TO_BPP_MAP)) {
+      if (!(colorType in constants2.COLORTYPE_TO_BPP_MAP)) {
         this.error(new Error("Unsupported color type"));
         return;
       }
@@ -130979,16 +130979,16 @@ var require_parser = __commonJS({
         return;
       }
       this._colorType = colorType;
-      let bpp = constants.COLORTYPE_TO_BPP_MAP[this._colorType];
+      let bpp = constants2.COLORTYPE_TO_BPP_MAP[this._colorType];
       this._hasIHDR = true;
       this.metadata({
         width,
         height,
         depth,
         interlace: Boolean(interlace),
-        palette: Boolean(colorType & constants.COLORTYPE_PALETTE),
-        color: Boolean(colorType & constants.COLORTYPE_COLOR),
-        alpha: Boolean(colorType & constants.COLORTYPE_ALPHA),
+        palette: Boolean(colorType & constants2.COLORTYPE_PALETTE),
+        color: Boolean(colorType & constants2.COLORTYPE_COLOR),
+        alpha: Boolean(colorType & constants2.COLORTYPE_ALPHA),
         bpp,
         colorType
       });
@@ -131012,7 +131012,7 @@ var require_parser = __commonJS({
     };
     Parser.prototype._parseTRNS = function(data) {
       this._crc.write(data);
-      if (this._colorType === constants.COLORTYPE_PALETTE_COLOR) {
+      if (this._colorType === constants2.COLORTYPE_PALETTE_COLOR) {
         if (this._palette.length === 0) {
           this.error(new Error("Transparency chunk must be after palette"));
           return;
@@ -131026,10 +131026,10 @@ var require_parser = __commonJS({
         }
         this.palette(this._palette);
       }
-      if (this._colorType === constants.COLORTYPE_GRAYSCALE) {
+      if (this._colorType === constants2.COLORTYPE_GRAYSCALE) {
         this.transColor([data.readUInt16BE(0)]);
       }
-      if (this._colorType === constants.COLORTYPE_COLOR) {
+      if (this._colorType === constants2.COLORTYPE_COLOR) {
         this.transColor([
           data.readUInt16BE(0),
           data.readUInt16BE(2),
@@ -131043,7 +131043,7 @@ var require_parser = __commonJS({
     };
     Parser.prototype._parseGAMA = function(data) {
       this._crc.write(data);
-      this.gamma(data.readUInt32BE(0) / constants.GAMMA_DIVISION);
+      this.gamma(data.readUInt32BE(0) / constants2.GAMMA_DIVISION);
       this._handleChunkEnd();
     };
     Parser.prototype._handleIDAT = function(length) {
@@ -131055,7 +131055,7 @@ var require_parser = __commonJS({
     };
     Parser.prototype._parseIDAT = function(length, data) {
       this._crc.write(data);
-      if (this._colorType === constants.COLORTYPE_PALETTE_COLOR && this._palette.length === 0) {
+      if (this._colorType === constants2.COLORTYPE_PALETTE_COLOR && this._palette.length === 0) {
         throw new Error("Expected palette not found");
       }
       this.inflateData(data);
@@ -131546,9 +131546,9 @@ var require_parser_async = __commonJS({
 var require_bitpacker = __commonJS({
   "node_modules/pngjs/lib/bitpacker.js"(exports, module) {
     "use strict";
-    var constants = require_constants2();
+    var constants2 = require_constants2();
     module.exports = function(dataIn, width, height, options) {
-      let outHasAlpha = [constants.COLORTYPE_COLOR_ALPHA, constants.COLORTYPE_ALPHA].indexOf(
+      let outHasAlpha = [constants2.COLORTYPE_COLOR_ALPHA, constants2.COLORTYPE_ALPHA].indexOf(
         options.colorType
       ) !== -1;
       if (options.colorType === options.inputColorType) {
@@ -131568,11 +131568,11 @@ var require_bitpacker = __commonJS({
       }
       let data = options.bitDepth !== 16 ? dataIn : new Uint16Array(dataIn.buffer);
       let maxValue = 255;
-      let inBpp = constants.COLORTYPE_TO_BPP_MAP[options.inputColorType];
+      let inBpp = constants2.COLORTYPE_TO_BPP_MAP[options.inputColorType];
       if (inBpp === 4 && !options.inputHasAlpha) {
         inBpp = 3;
       }
-      let outBpp = constants.COLORTYPE_TO_BPP_MAP[options.colorType];
+      let outBpp = constants2.COLORTYPE_TO_BPP_MAP[options.colorType];
       if (options.bitDepth === 16) {
         maxValue = 65535;
         outBpp *= 2;
@@ -131596,24 +131596,24 @@ var require_bitpacker = __commonJS({
         let blue;
         let alpha = maxValue;
         switch (options.inputColorType) {
-          case constants.COLORTYPE_COLOR_ALPHA:
+          case constants2.COLORTYPE_COLOR_ALPHA:
             alpha = data[inIndex + 3];
             red = data[inIndex];
             green = data[inIndex + 1];
             blue = data[inIndex + 2];
             break;
-          case constants.COLORTYPE_COLOR:
+          case constants2.COLORTYPE_COLOR:
             red = data[inIndex];
             green = data[inIndex + 1];
             blue = data[inIndex + 2];
             break;
-          case constants.COLORTYPE_ALPHA:
+          case constants2.COLORTYPE_ALPHA:
             alpha = data[inIndex + 1];
             red = data[inIndex];
             green = red;
             blue = red;
             break;
-          case constants.COLORTYPE_GRAYSCALE:
+          case constants2.COLORTYPE_GRAYSCALE:
             red = data[inIndex];
             green = red;
             blue = red;
@@ -131647,8 +131647,8 @@ var require_bitpacker = __commonJS({
         for (let x = 0; x < width; x++) {
           let rgba = getRGBA(data, inIndex);
           switch (options.colorType) {
-            case constants.COLORTYPE_COLOR_ALPHA:
-            case constants.COLORTYPE_COLOR:
+            case constants2.COLORTYPE_COLOR_ALPHA:
+            case constants2.COLORTYPE_COLOR:
               if (options.bitDepth === 8) {
                 outData[outIndex] = rgba.red;
                 outData[outIndex + 1] = rgba.green;
@@ -131665,8 +131665,8 @@ var require_bitpacker = __commonJS({
                 }
               }
               break;
-            case constants.COLORTYPE_ALPHA:
-            case constants.COLORTYPE_GRAYSCALE: {
+            case constants2.COLORTYPE_ALPHA:
+            case constants2.COLORTYPE_GRAYSCALE: {
               let grayscale = (rgba.red + rgba.green + rgba.blue) / 3;
               if (options.bitDepth === 8) {
                 outData[outIndex] = grayscale;
@@ -131849,7 +131849,7 @@ var require_filter_pack = __commonJS({
 var require_packer = __commonJS({
   "node_modules/pngjs/lib/packer.js"(exports, module) {
     "use strict";
-    var constants = require_constants2();
+    var constants2 = require_constants2();
     var CrcStream = require_crc();
     var bitPacker = require_bitpacker();
     var filter = require_filter_pack();
@@ -131862,23 +131862,23 @@ var require_packer = __commonJS({
       options.inputHasAlpha = options.inputHasAlpha != null ? options.inputHasAlpha : true;
       options.deflateFactory = options.deflateFactory || zlib.createDeflate;
       options.bitDepth = options.bitDepth || 8;
-      options.colorType = typeof options.colorType === "number" ? options.colorType : constants.COLORTYPE_COLOR_ALPHA;
-      options.inputColorType = typeof options.inputColorType === "number" ? options.inputColorType : constants.COLORTYPE_COLOR_ALPHA;
+      options.colorType = typeof options.colorType === "number" ? options.colorType : constants2.COLORTYPE_COLOR_ALPHA;
+      options.inputColorType = typeof options.inputColorType === "number" ? options.inputColorType : constants2.COLORTYPE_COLOR_ALPHA;
       if ([
-        constants.COLORTYPE_GRAYSCALE,
-        constants.COLORTYPE_COLOR,
-        constants.COLORTYPE_COLOR_ALPHA,
-        constants.COLORTYPE_ALPHA
+        constants2.COLORTYPE_GRAYSCALE,
+        constants2.COLORTYPE_COLOR,
+        constants2.COLORTYPE_COLOR_ALPHA,
+        constants2.COLORTYPE_ALPHA
       ].indexOf(options.colorType) === -1) {
         throw new Error(
           "option color type:" + options.colorType + " is not supported at present"
         );
       }
       if ([
-        constants.COLORTYPE_GRAYSCALE,
-        constants.COLORTYPE_COLOR,
-        constants.COLORTYPE_COLOR_ALPHA,
-        constants.COLORTYPE_ALPHA
+        constants2.COLORTYPE_GRAYSCALE,
+        constants2.COLORTYPE_COLOR,
+        constants2.COLORTYPE_COLOR_ALPHA,
+        constants2.COLORTYPE_ALPHA
       ].indexOf(options.inputColorType) === -1) {
         throw new Error(
           "option input color type:" + options.inputColorType + " is not supported at present"
@@ -131902,7 +131902,7 @@ var require_packer = __commonJS({
     };
     Packer.prototype.filterData = function(data, width, height) {
       let packedData = bitPacker(data, width, height, this._options);
-      let bpp = constants.COLORTYPE_TO_BPP_MAP[this._options.colorType];
+      let bpp = constants2.COLORTYPE_TO_BPP_MAP[this._options.colorType];
       let filteredData = filter(packedData, width, height, this._options, bpp);
       return filteredData;
     };
@@ -131922,8 +131922,8 @@ var require_packer = __commonJS({
     };
     Packer.prototype.packGAMA = function(gamma) {
       let buf = Buffer.alloc(4);
-      buf.writeUInt32BE(Math.floor(gamma * constants.GAMMA_DIVISION), 0);
-      return this._packChunk(constants.TYPE_gAMA, buf);
+      buf.writeUInt32BE(Math.floor(gamma * constants2.GAMMA_DIVISION), 0);
+      return this._packChunk(constants2.TYPE_gAMA, buf);
     };
     Packer.prototype.packIHDR = function(width, height) {
       let buf = Buffer.alloc(13);
@@ -131934,13 +131934,13 @@ var require_packer = __commonJS({
       buf[10] = 0;
       buf[11] = 0;
       buf[12] = 0;
-      return this._packChunk(constants.TYPE_IHDR, buf);
+      return this._packChunk(constants2.TYPE_IHDR, buf);
     };
     Packer.prototype.packIDAT = function(data) {
-      return this._packChunk(constants.TYPE_IDAT, data);
+      return this._packChunk(constants2.TYPE_IDAT, data);
     };
     Packer.prototype.packIEND = function() {
-      return this._packChunk(constants.TYPE_IEND, null);
+      return this._packChunk(constants2.TYPE_IEND, null);
     };
   }
 });
@@ -131951,7 +131951,7 @@ var require_packer_async = __commonJS({
     "use strict";
     var util = __require("util");
     var Stream = __require("stream");
-    var constants = require_constants2();
+    var constants2 = require_constants2();
     var Packer = require_packer();
     var PackerAsync = module.exports = function(opt) {
       Stream.call(this);
@@ -131962,7 +131962,7 @@ var require_packer_async = __commonJS({
     };
     util.inherits(PackerAsync, Stream);
     PackerAsync.prototype.pack = function(data, width, height, gamma) {
-      this.emit("data", Buffer.from(constants.PNG_SIGNATURE));
+      this.emit("data", Buffer.from(constants2.PNG_SIGNATURE));
       this.emit("data", this._packer.packIHDR(width, height));
       if (gamma) {
         this.emit("data", this._packer.packGAMA(gamma));
@@ -132299,7 +132299,7 @@ var require_packer_sync = __commonJS({
     if (!zlib.deflateSync) {
       hasSyncZlib = false;
     }
-    var constants = require_constants2();
+    var constants2 = require_constants2();
     var Packer = require_packer();
     module.exports = function(metaData, opt) {
       if (!hasSyncZlib) {
@@ -132310,7 +132310,7 @@ var require_packer_sync = __commonJS({
       let options = opt || {};
       let packer = new Packer(options);
       let chunks = [];
-      chunks.push(Buffer.from(constants.PNG_SIGNATURE));
+      chunks.push(Buffer.from(constants2.PNG_SIGNATURE));
       chunks.push(packer.packIHDR(metaData.width, metaData.height));
       if (metaData.gamma) {
         chunks.push(packer.packGAMA(metaData.gamma));
@@ -135746,82 +135746,286 @@ var QrOnboardingManager = class {
   }
 };
 
-// src/worker/pipeline.ts
-import { randomUUID as randomUUID5 } from "node:crypto";
+// src/worker/feishu/reportInbox.ts
+import { watch } from "node:fs";
+import { readdir as readdir2, unlink as unlink2 } from "node:fs/promises";
+import { join as join3 } from "node:path";
 
-// src/worker/agents/orcaArtifacts.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
-import { unlink, writeFile as writeFile2 } from "node:fs/promises";
-import os3 from "node:os";
-import path5 from "node:path";
-var DEFAULT_SHARE_TIMEOUT_MS = 3e4;
-function sanitizeFilename(title) {
-  const cleaned = title.replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
-  return cleaned || "reply";
-}
-__name(sanitizeFilename, "sanitizeFilename");
-function extractShareResult(stdout) {
-  const trimmed = stdout.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = JSON.parse(trimmed);
-    const candidate = parsed.result && typeof parsed.result === "object" && !Array.isArray(parsed.result) ? parsed.result : parsed;
-    const url2 = typeof candidate.url === "string" && candidate.url || typeof candidate.shareUrl === "string" && candidate.shareUrl || typeof candidate.link === "string" && candidate.link || "";
-    if (url2) {
-      const id = typeof candidate.id === "string" && candidate.id || typeof candidate.artifactId === "string" && candidate.artifactId || void 0;
-      return id ? { url: url2, id } : { url: url2 };
-    }
-  } catch {
-  }
-  const urlMatch = trimmed.match(/https?:\/\/[^\s"'<>]+/);
-  if (urlMatch) {
-    return { url: urlMatch[0] };
-  }
-  return null;
-}
-__name(extractShareResult, "extractShareResult");
-async function shareOrcaArtifact(params) {
-  const orcaBin = await resolveOrcaBinary();
-  if (!orcaBin) return null;
-  const title = params.title.trim() || "Feishu Bridge Reply";
-  const body = params.markdown.trim();
-  if (!body) return null;
-  const content = /^#\s/.test(body) ? body : `# ${title}
+// src/worker/feishu/scheduledReport.ts
+import { createHash } from "node:crypto";
 
-${body}
-`;
-  const tmpFile = path5.join(
-    os3.tmpdir(),
-    `fab-artifact-${sanitizeFilename(title)}-${randomUUID3().slice(0, 8)}.md`
-  );
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_SHARE_TIMEOUT_MS);
-  const onExternalAbort = /* @__PURE__ */ __name(() => controller.abort(), "onExternalAbort");
-  if (params.signal) {
-    if (params.signal.aborted) {
-      clearTimeout(timer);
-      return null;
-    }
-    params.signal.addEventListener("abort", onExternalAbort, { once: true });
+// src/worker/session/sessionStore.ts
+var SESSIONS_STORAGE_KEY = "fab:sessions:v1";
+var MAX_TOTAL_SESSIONS = 100;
+var MAX_TURN_CHARS = 4e3;
+function makeSessionKey(chatType, chatId, senderOpenId, threadId) {
+  if (chatType === "p2p") {
+    return `p2p:${senderOpenId || chatId}`;
   }
-  try {
-    await writeFile2(tmpFile, content, "utf8");
-    const res = await spawnCli({
-      binaryPath: orcaBin,
-      args: ["artifacts", "share", tmpFile, "--json"],
-      signal: controller.signal
-    });
-    if (res.aborted || res.exitCode !== 0) return null;
-    return extractShareResult(res.stdout);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-    params.signal?.removeEventListener("abort", onExternalAbort);
-    await unlink(tmpFile).catch(() => void 0);
+  if (chatType === "topic" || threadId) {
+    return `topic:${chatId}:${threadId || chatId}`;
   }
+  return `group:${chatId}`;
 }
-__name(shareOrcaArtifact, "shareOrcaArtifact");
+__name(makeSessionKey, "makeSessionKey");
+var SessionStore = class {
+  static {
+    __name(this, "SessionStore");
+  }
+  sessions = /* @__PURE__ */ new Map();
+  orca;
+  constructor(orca) {
+    this.orca = orca;
+  }
+  mapKey(botId, sessionKey) {
+    return `${botId}::${sessionKey}`;
+  }
+  async load() {
+    if (!this.orca || !this.orca.host.has("storage.get")) return;
+    try {
+      const res = await callHostWithRetry(
+        () => this.orca.host.call("storage.get", { key: SESSIONS_STORAGE_KEY })
+      );
+      if (Array.isArray(res.value)) {
+        for (const raw of res.value) {
+          const rec = raw;
+          if (rec && typeof rec.botId === "string" && typeof rec.sessionKey === "string") {
+            this.sessions.set(this.mapKey(rec.botId, rec.sessionKey), rec);
+          }
+        }
+      }
+    } catch {
+    }
+  }
+  async persist() {
+    if (!this.orca || !this.orca.host.has("storage.set")) return;
+    const list = JSON.parse(
+      JSON.stringify(
+        Array.from(this.sessions.values()).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_TOTAL_SESSIONS)
+      )
+    );
+    await callHostWithRetry(
+      () => this.orca.host.call("storage.set", {
+        key: SESSIONS_STORAGE_KEY,
+        value: list
+      })
+    ).catch(() => void 0);
+  }
+  listByBot(botId) {
+    return Array.from(this.sessions.values()).filter((s) => s.botId === botId).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+  listAll() {
+    return Array.from(this.sessions.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+  get(botId, sessionKey) {
+    return this.sessions.get(this.mapKey(botId, sessionKey));
+  }
+  async appendTurn(params) {
+    const key = this.mapKey(params.botId, params.sessionKey);
+    const now = Date.now();
+    const existing = this.sessions.get(key);
+    const turns = existing ? [...existing.turns] : [];
+    turns.push(
+      { role: "user", content: params.userText.slice(0, MAX_TURN_CHARS), timestamp: now },
+      { role: "assistant", content: params.assistantText.slice(0, MAX_TURN_CHARS), timestamp: now }
+    );
+    const maxEntries = Math.max(1, params.maxHistoryTurns) * 2;
+    const trimmed = turns.length > maxEntries ? turns.slice(turns.length - maxEntries) : turns;
+    const rec = {
+      sessionKey: params.sessionKey,
+      botId: params.botId,
+      chatId: params.chatId,
+      chatType: params.chatType,
+      threadId: params.threadId ?? existing?.threadId,
+      senderOpenId: params.senderOpenId ?? existing?.senderOpenId,
+      paused: existing?.paused,
+      contextSynced: existing?.contextSynced,
+      agentIdOverride: existing?.agentIdOverride,
+      modelOverride: existing?.modelOverride,
+      orcaSessionId: existing?.orcaSessionId,
+      orcaHandle: existing?.orcaHandle,
+      orcaSurface: existing?.orcaSurface,
+      turns: trimmed,
+      updatedAt: now
+    };
+    this.sessions.set(key, rec);
+    await this.persist();
+    return rec;
+  }
+  async bindOrcaSession(params) {
+    const key = this.mapKey(params.botId, params.sessionKey);
+    const existing = this.sessions.get(key);
+    const rec = existing ? {
+      ...existing,
+      chatType: params.chatType,
+      threadId: params.threadId ?? existing.threadId,
+      turns: existing.orcaSessionId === params.orcaSessionId ? existing.turns : [],
+      contextSynced: existing.orcaSessionId === params.orcaSessionId ? existing.contextSynced : false,
+      orcaSessionId: params.orcaSessionId,
+      orcaHandle: params.orcaHandle,
+      orcaSurface: params.orcaSurface,
+      updatedAt: Date.now()
+    } : {
+      sessionKey: params.sessionKey,
+      botId: params.botId,
+      chatId: params.chatId,
+      chatType: params.chatType,
+      threadId: params.threadId,
+      senderOpenId: params.senderOpenId,
+      contextSynced: false,
+      orcaSessionId: params.orcaSessionId,
+      orcaHandle: params.orcaHandle,
+      orcaSurface: params.orcaSurface,
+      turns: [],
+      updatedAt: Date.now()
+    };
+    this.sessions.set(key, rec);
+    await this.persist();
+    return rec;
+  }
+  isBoundElsewhere(id, botId, sessionKey) {
+    return this.listAll().some((s) => s.orcaSessionId === id && (s.botId !== botId || s.sessionKey !== sessionKey));
+  }
+  async clearOrcaBinding(botId, sessionKey) {
+    const key = this.mapKey(botId, sessionKey);
+    const existing = this.sessions.get(key);
+    if (!existing) return;
+    const next = { ...existing, paused: false, turns: [], updatedAt: Date.now() };
+    delete next.orcaSessionId;
+    delete next.orcaHandle;
+    delete next.orcaSurface;
+    delete next.contextSynced;
+    this.sessions.set(key, next);
+    await this.persist();
+  }
+  async clearAllOrcaBindingsForBot(botId) {
+    let changed = false;
+    for (const [key, rec] of this.sessions.entries()) {
+      if (rec.botId === botId && rec.orcaSessionId) {
+        const next = { ...rec, updatedAt: Date.now() };
+        delete next.orcaSessionId;
+        delete next.orcaHandle;
+        delete next.orcaSurface;
+        delete next.contextSynced;
+        this.sessions.set(key, next);
+        changed = true;
+      }
+    }
+    if (changed) {
+      await this.persist();
+    }
+  }
+  async markContextSynced(botId, sessionKey) {
+    const key = this.mapKey(botId, sessionKey);
+    const existing = this.sessions.get(key);
+    if (!existing || existing.contextSynced) return;
+    this.sessions.set(key, { ...existing, contextSynced: true, updatedAt: Date.now() });
+    await this.persist();
+  }
+  async resetContextSyncForBot(botId) {
+    let changed = false;
+    for (const [key, rec] of this.sessions.entries()) {
+      if (rec.botId === botId && rec.contextSynced) {
+        this.sessions.set(key, { ...rec, contextSynced: false, updatedAt: Date.now() });
+        changed = true;
+      }
+    }
+    if (changed) await this.persist();
+  }
+  async setPaused(botId, sessionKey, chatId, chatType, paused, threadId, senderOpenId) {
+    const key = this.mapKey(botId, sessionKey);
+    const existing = this.sessions.get(key);
+    const rec = existing ? {
+      ...existing,
+      chatType,
+      threadId: threadId ?? existing.threadId,
+      paused,
+      updatedAt: Date.now()
+    } : {
+      sessionKey,
+      botId,
+      chatId,
+      chatType,
+      threadId,
+      senderOpenId,
+      paused,
+      turns: [],
+      updatedAt: Date.now()
+    };
+    this.sessions.set(key, rec);
+    await this.persist();
+    return rec;
+  }
+  async setAgentOverride(botId, sessionKey, chatId, chatType, agentId, threadId) {
+    const key = this.mapKey(botId, sessionKey);
+    const existing = this.sessions.get(key);
+    const rec = existing ? {
+      ...existing,
+      chatType,
+      threadId: threadId ?? existing.threadId,
+      agentIdOverride: agentId,
+      // Switching agent starts a fresh Orca session for the new agent
+      orcaSessionId: void 0,
+      orcaHandle: void 0,
+      orcaSurface: void 0,
+      contextSynced: void 0,
+      updatedAt: Date.now()
+    } : {
+      sessionKey,
+      botId,
+      chatId,
+      chatType,
+      threadId,
+      agentIdOverride: agentId,
+      turns: [],
+      updatedAt: Date.now()
+    };
+    this.sessions.set(key, rec);
+    await this.persist();
+    return rec;
+  }
+  async setModelOverride(botId, sessionKey, chatId, chatType, model, threadId) {
+    const key = this.mapKey(botId, sessionKey);
+    const existing = this.sessions.get(key);
+    const rec = existing ? { ...existing, chatType, threadId: threadId ?? existing.threadId, modelOverride: model, updatedAt: Date.now() } : {
+      sessionKey,
+      botId,
+      chatId,
+      chatType,
+      threadId,
+      modelOverride: model,
+      turns: [],
+      updatedAt: Date.now()
+    };
+    this.sessions.set(key, rec);
+    await this.persist();
+    return rec;
+  }
+  async clear(botId, sessionKey) {
+    if (sessionKey) {
+      this.sessions.delete(this.mapKey(botId, sessionKey));
+    } else {
+      for (const [k, rec] of this.sessions.entries()) {
+        if (rec.botId === botId) this.sessions.delete(k);
+      }
+    }
+    await this.persist();
+  }
+  buildPromptWithContext(botId, sessionKey, userMessage) {
+    const rec = this.get(botId, sessionKey);
+    if (!rec || rec.turns.length === 0) {
+      return userMessage;
+    }
+    const historyLines = rec.turns.map(
+      (t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.content}`
+    );
+    return `Previous conversation context:
+${historyLines.join("\n\n")}
+
+Current user message:
+${userMessage}`;
+  }
+};
 
 // src/worker/feishu/followUp.ts
 function stripStreamingFollowUps(text) {
@@ -136224,6 +136428,36 @@ async function sendCardReply(client, params) {
   return res?.data?.message_id;
 }
 __name(sendCardReply, "sendCardReply");
+async function sendScheduledMarkdownPost(client, params) {
+  let timeout;
+  try {
+    const request = client.im.v1.message.create({
+      params: { receive_id_type: "chat_id" },
+      data: {
+        receive_id: params.chatId,
+        msg_type: "post",
+        content: params.content,
+        uuid: params.uuid
+      }
+    });
+    const deadline = new Promise((resolve) => {
+      timeout = setTimeout(resolve, 15e3);
+    });
+    const res = await Promise.race([request, deadline]);
+    if (typeof res?.code === "number" && res.code !== 0) {
+      return { status: "rejected", feishuCode: res.code };
+    }
+    const message_id = res?.data?.message_id;
+    if (res?.code === 0 && typeof message_id === "string" && message_id.length > 0) {
+      return { status: "sent", message_id };
+    }
+  } catch {
+  } finally {
+    clearTimeout(timeout);
+  }
+  return { status: "delivery_unknown" };
+}
+__name(sendScheduledMarkdownPost, "sendScheduledMarkdownPost");
 async function patchCardMessage(client, messageId, cardJson) {
   await withFeishuRetry(
     () => client.im.v1.message.patch({
@@ -136488,6 +136722,455 @@ var StreamingCardSession = class {
   }
 };
 
+// src/worker/feishu/scheduledReport.ts
+var POLICY_KEY = "fab:scheduled-reports:v1";
+var MAX_MARKDOWN_BYTES = 8e3;
+function object(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
+}
+__name(object, "object");
+function readPolicy(raw, automationId, now) {
+  const policies = object(raw);
+  const entry = policies && Object.hasOwn(policies, automationId) ? object(policies[automationId]) : void 0;
+  if (!entry || typeof entry.botId !== "string" || !entry.botId || typeof entry.appId !== "string" || !/^cli_[a-fA-F0-9]{16}$/.test(entry.appId) || entry.domain !== "feishu" && entry.domain !== "lark" || typeof entry.chatId !== "string" || !/^oc_[a-zA-Z0-9_]+$/.test(entry.chatId) || typeof entry.timezone !== "string" || !entry.timezone) return;
+  const { botId, appId, domain, chatId, timezone } = entry;
+  if (entry.mode === "send") return { botId, appId, domain, chatId, timezone, mode: "send" };
+  if (entry.mode === "dry_run" && typeof entry.expiresAt === "number" && Number.isFinite(entry.expiresAt) && entry.expiresAt > now) {
+    return { botId, appId, domain, chatId, timezone, mode: "dry_run", expiresAt: entry.expiresAt };
+  }
+}
+__name(readPolicy, "readPolicy");
+function reportPeriod(scheduledFor, timezone) {
+  try {
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(scheduledFor);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+  }
+}
+__name(reportPeriod, "reportPeriod");
+function readLedger(raw) {
+  const entry = object(raw);
+  if (!entry || typeof entry.period !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(entry.period)) {
+    return;
+  }
+  const { period, status } = entry;
+  if (status === "pending") return { period, status };
+  if (status === "sent" && typeof entry.message_id === "string" && entry.message_id) {
+    return { period, status, message_id: entry.message_id };
+  }
+  if (status === "rejected" && typeof entry.feishuCode === "number") {
+    return { period, status, feishuCode: entry.feishuCode };
+  }
+}
+__name(readLedger, "readLedger");
+function createScheduledReportSender(deps) {
+  const active = /* @__PURE__ */ new Set();
+  return async (run, input) => {
+    const now = Date.now();
+    if (run?.host !== "local" || !run.automationId || !Number.isSafeInteger(run.scheduledFor) || run.scheduledFor <= 0 || run.scheduledFor > now) return { status: "forbidden" };
+    const payload = object(input);
+    const markdown = payload && Object.keys(payload).length === 1 && Object.hasOwn(payload, "markdown") && typeof payload.markdown === "string" ? payload.markdown.trim() : "";
+    if (!markdown || Buffer.byteLength(markdown) > MAX_MARKDOWN_BYTES) {
+      return { status: "invalid_input" };
+    }
+    const content = buildMarkdownPost(markdown);
+    if (Buffer.byteLength(content) > 24e3) return { status: "invalid_input" };
+    let policy;
+    try {
+      const value = deps.loadPolicies ? await deps.loadPolicies() : (await callHostWithRetry(() => deps.host.call("storage.get", { key: POLICY_KEY }))).value;
+      policy = readPolicy(value, run.automationId, Date.now());
+    } catch {
+      return { status: "storage_unavailable" };
+    }
+    const period = policy && reportPeriod(run.scheduledFor, policy.timezone);
+    if (!policy || !period) return { status: "forbidden" };
+    const { botId, appId, domain, chatId } = policy;
+    const groupKey = makeSessionKey("group", chatId, "");
+    const appOrigin = domain === "feishu" ? "https://open.feishu.cn" : "https://open.larksuite.com";
+    const boundClient = /* @__PURE__ */ __name(() => {
+      const binding = deps.sessions.get(botId, groupKey);
+      const bot = deps.botStore.getConfig(botId);
+      if (!bot?.enabled || bot.appId !== appId || bot.domain !== domain || bot.triggers.denyChats.includes(chatId) || binding?.chatId !== chatId || binding.chatType !== "group" || !binding.orcaSessionId || !binding.orcaHandle || binding.paused) return;
+      const client = deps.botManager.getClient(botId);
+      if (client?.appId === appId && client.domain === appOrigin) return client;
+    }, "boundClient");
+    if (!boundClient()) return { status: "target_unavailable" };
+    if (policy.mode === "dry_run") return { status: "dry_run", period, botId, appId, chatId };
+    const uuid = createHash("sha256").update(`fab:daily:v1:${run.automationId}:${period}`).digest("hex").slice(0, 36);
+    if (active.has(run.automationId)) return { status: "in_progress", uuid };
+    active.add(run.automationId);
+    const ledgerKey = `fab:scheduled-report-ledger:v1:${createHash("sha256").update(run.automationId).digest("hex")}`;
+    const save = /* @__PURE__ */ __name((value) => callHostWithRetry(() => deps.host.call("storage.set", { key: ledgerKey, value })), "save");
+    try {
+      const { value } = await callHostWithRetry(() => deps.host.call("storage.get", { key: ledgerKey }));
+      const prior = readLedger(value);
+      if (value !== null && !prior) return { status: "storage_unavailable" };
+      if (prior && prior.period > period) return { status: "older_period", uuid };
+      if (prior?.period === period) {
+        if (prior.status === "sent") return { status: "duplicate", uuid, message_id: prior.message_id };
+        if (prior.status === "rejected") {
+          return { status: "rejected", uuid, feishuCode: prior.feishuCode };
+        }
+        return { status: "delivery_unknown", uuid };
+      }
+      await save({ period, status: "pending" });
+      const client = boundClient();
+      if (!client) return { status: "target_unavailable" };
+      const result = await sendScheduledMarkdownPost(client, { chatId, content, uuid });
+      if (result.status === "delivery_unknown") return { ...result, uuid };
+      const receiptSaved = await save({ period, ...result }).then(() => true, () => false);
+      return result.status === "sent" ? { ...result, uuid, receiptSaved } : { ...result, uuid };
+    } catch {
+      return { status: "storage_unavailable" };
+    } finally {
+      active.delete(run.automationId);
+    }
+  };
+}
+__name(createScheduledReportSender, "createScheduledReportSender");
+
+// src/worker/feishu/reportFiles.ts
+import { execFile } from "node:child_process";
+import { createHash as createHash2, randomUUID as randomUUID3 } from "node:crypto";
+import { constants } from "node:fs";
+import { link, lstat, open, realpath, rename, unlink } from "node:fs/promises";
+import { userInfo } from "node:os";
+import { join as join2 } from "node:path";
+import { promisify } from "node:util";
+var REPORT_LIMIT = 8e3;
+var FILE_LIMIT = REPORT_LIMIT * 6 + 256;
+var reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/;
+var reportDate = /* @__PURE__ */ __name((time, timezone) => new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(time), "reportDate");
+function reportPaths() {
+  const account = userInfo();
+  if (!process.getuid || process.getuid() !== account.uid || process.geteuid?.() !== account.uid || account.uid === 0) throw new Error("unsupported_account");
+  const parent = join2(account.homedir, ".feishu-agent-bridge");
+  const root = join2(parent, "scheduled-report");
+  return {
+    uid: account.uid,
+    parent,
+    root,
+    config: join2(root, "settings.json"),
+    inbox: join2(root, "inbox"),
+    receipts: join2(root, "receipts")
+  };
+}
+__name(reportPaths, "reportPaths");
+async function refuseMacAcl(path9) {
+  if (process.platform !== "darwin") return;
+  const { stdout } = await promisify(execFile)("/bin/ls", ["-lde", path9], {
+    timeout: 2e3,
+    maxBuffer: 32768
+  });
+  if (/^\s*\d+:\s/m.test(stdout)) throw new Error("unsafe_acl");
+}
+__name(refuseMacAcl, "refuseMacAcl");
+async function checkReportDirectory(path9, uid) {
+  const st = await lstat(path9);
+  if (!st.isDirectory() || st.uid !== uid || (st.mode & 4095) !== 448 || await realpath(path9) !== path9) throw new Error("unsafe_directory");
+  await refuseMacAcl(path9);
+}
+__name(checkReportDirectory, "checkReportDirectory");
+async function checkReportPaths(paths) {
+  for (const path9 of [paths.parent, paths.root, paths.inbox, paths.receipts]) {
+    await checkReportDirectory(path9, paths.uid);
+  }
+}
+__name(checkReportPaths, "checkReportPaths");
+function missingFile(error) {
+  return error?.code === "ENOENT";
+}
+__name(missingFile, "missingFile");
+async function readPrivateJson(path9, uid) {
+  const fd = await open(path9, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const st = await fd.stat();
+    if (!st.isFile() || st.uid !== uid || (st.mode & 4095) !== 384 || st.nlink !== 1 || st.size > FILE_LIMIT) throw new Error("unsafe_file");
+    await refuseMacAcl(path9);
+    const buffer = Buffer.alloc(st.size);
+    const { bytesRead } = await fd.read(buffer);
+    const after = await fd.stat();
+    if (bytesRead !== st.size || after.size !== st.size || after.mtimeMs !== st.mtimeMs) {
+      throw new Error("file_changed");
+    }
+    return {
+      value: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer)),
+      mtime: st.mtimeMs
+    };
+  } finally {
+    await fd.close();
+  }
+}
+__name(readPrivateJson, "readPrivateJson");
+function encodeReport(value) {
+  const report = value;
+  if (!report || typeof report !== "object" || Object.keys(report).length !== 2 || typeof report.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(report.date) || typeof report.markdown !== "string") throw new Error("invalid_input");
+  const date = report.date;
+  const time = Date.parse(date);
+  const markdown = report.markdown.trim();
+  if (!Number.isFinite(time) || reportDate(time, "UTC") !== date || !markdown || Buffer.byteLength(markdown) > REPORT_LIMIT || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(markdown)) throw new Error("invalid_input");
+  const content = JSON.stringify({ date, markdown });
+  const digest = createHash2("sha256").update(content).digest("hex");
+  return { date, markdown, content, name: `${date}.${digest}.json`, marker: `FAB-REPORT-READY ${digest}` };
+}
+__name(encodeReport, "encodeReport");
+async function writePrivateAtomic(directory, name, data, replace) {
+  if (!reportName.test(name)) throw new Error("invalid_filename");
+  const temporary = join2(directory, `.publish-${randomUUID3()}`);
+  const target = join2(directory, name);
+  const fd = await open(temporary, "wx", 384);
+  try {
+    try {
+      await fd.writeFile(data);
+      await fd.sync();
+    } finally {
+      await fd.close();
+    }
+    if (replace) await rename(temporary, target);
+    else await link(temporary, target);
+  } finally {
+    await unlink(temporary).catch((error) => {
+      if (!missingFile(error)) throw error;
+    });
+  }
+}
+__name(writePrivateAtomic, "writePrivateAtomic");
+
+// src/worker/feishu/reportInbox.ts
+var RESULT_WAIT_MS = 10 * 6e4;
+var RUN_WINDOW_MS = 2 * 60 * 6e4;
+var uuidPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+function configOf(raw) {
+  const c = raw;
+  if (!c || typeof c.automationId !== "string" || !uuidPattern.test(c.automationId) || typeof c.botId !== "string" || !c.botId || typeof c.appId !== "string" || !/^cli_[a-fA-F0-9]{16}$/.test(c.appId) || typeof c.chatId !== "string" || !/^oc_[a-zA-Z0-9_]+$/.test(c.chatId) || c.domain !== "feishu" && c.domain !== "lark" || c.mode !== "dry_run" && c.mode !== "send" || typeof c.timezone !== "string" || !c.timezone || c.testAutomationId !== void 0 && (c.mode !== "dry_run" || typeof c.testAutomationId !== "string" || c.testAutomationId === c.automationId || !uuidPattern.test(c.testAutomationId) || !Number.isSafeInteger(c.testExpiresAt))) {
+    throw new Error("invalid_settings");
+  }
+  reportDate(Date.now(), c.timezone);
+  return c;
+}
+__name(configOf, "configOf");
+function selectReportRun(rows, automationId, temporary, report, timezone, now) {
+  return rows.find((row) => {
+    const snapshot = row.outputSnapshot;
+    const start = row.dispatchedAt ?? row.startedAt;
+    return row.automationId === automationId && row.trigger === (temporary ? "manual" : "scheduled") && row.status === "completed" && row.error === null && row.sessionKind === "chat" && typeof row.chatSessionId === "string" && row.chatSessionId.length > 0 && Number.isFinite(row.scheduledFor) && row.scheduledFor <= now && now - row.scheduledFor <= RUN_WINDOW_MS && reportDate(row.scheduledFor, timezone) === report.date && (temporary || new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    }).format(row.scheduledFor) === "22:00") && typeof start === "number" && start <= report.mtime && snapshot?.truncated === false && Number.isFinite(snapshot.capturedAt) && snapshot.capturedAt >= report.mtime && snapshot.capturedAt <= now && typeof snapshot.content === "string" && snapshot.content.split(/\r?\n/).some((line) => line.trim() === report.marker);
+  });
+}
+__name(selectReportRun, "selectReportRun");
+async function verifyRun(bin, config, report, stop) {
+  const ids = [config.automationId];
+  if (config.testAutomationId && config.testExpiresAt > Date.now()) ids.push(config.testAutomationId);
+  for (const id of ids) {
+    const signal = AbortSignal.any([stop, AbortSignal.timeout(5e3)]);
+    const runs = await runOrcaJson(
+      bin,
+      ["automations", "runs", "--id", id, "--limit", "5", "--environment", "local"],
+      signal
+    );
+    if (!runs.ok || !Array.isArray(runs.result?.runs)) throw new Error("history_unavailable");
+    const row = selectReportRun(runs.result.runs, id, id !== config.automationId, report, config.timezone, Date.now());
+    if (!row) continue;
+    const definition = await runOrcaJson(bin, ["automations", "show", id, "--environment", "local"], signal);
+    const automation = definition.result?.automation;
+    if (definition.ok && automation?.id === id && automation.executionTargetType === "local" && automation.executionTargetId === "local" && automation.schedulerOwner === "local_host_service") {
+      return { automationId: id, host: "local", scheduledFor: row.scheduledFor };
+    }
+  }
+}
+__name(verifyRun, "verifyRun");
+async function startReportInbox(deps, log) {
+  const paths = reportPaths();
+  try {
+    await checkReportPaths(paths);
+    configOf((await readPrivateJson(paths.config, paths.uid)).value);
+  } catch (error) {
+    if (missingFile(error)) return;
+    throw error;
+  }
+  const bin = await resolveOrcaBinary();
+  if (!bin) throw new Error("orca_unavailable");
+  const controller = new AbortController();
+  let timer;
+  let scanning = false;
+  let policies;
+  const send = createScheduledReportSender({ ...deps, loadPolicies: /* @__PURE__ */ __name(async () => policies, "loadPolicies") });
+  function schedule(delay2) {
+    if (timer !== void 0 || controller.signal.aborted) return;
+    timer = setTimeout(() => {
+      timer = void 0;
+      void scan();
+    }, delay2);
+  }
+  __name(schedule, "schedule");
+  const watcher = watch(paths.inbox, () => schedule(250));
+  const stop = /* @__PURE__ */ __name(() => {
+    controller.abort();
+    clearTimeout(timer);
+    watcher.close();
+  }, "stop");
+  watcher.on("error", () => {
+    stop();
+    log("watch_error");
+  });
+  async function scan() {
+    if (controller.signal.aborted) return;
+    if (scanning) return schedule(250);
+    scanning = true;
+    try {
+      await checkReportPaths(paths);
+      const settings = await readPrivateJson(paths.config, paths.uid);
+      const config = configOf(settings.value);
+      for (const name of (await readdir2(paths.inbox)).filter((name2) => reportName.test(name2)).sort()) {
+        if (controller.signal.aborted) return;
+        const file = join3(paths.inbox, name);
+        const receipt = join3(paths.receipts, name);
+        let result = { status: "invalid_input" };
+        try {
+          await readPrivateJson(receipt, paths.uid);
+          await unlink2(file);
+          continue;
+        } catch (error) {
+          if (!missingFile(error)) {
+            log("unsafe_receipt");
+            continue;
+          }
+        }
+        try {
+          const { value, mtime } = await readPrivateJson(file, paths.uid);
+          const report = encodeReport(value);
+          if (report.name === name && mtime >= settings.mtime && mtime <= Date.now()) {
+            let run;
+            try {
+              run = await verifyRun(bin, config, { ...report, mtime }, controller.signal);
+              result = { status: "unverified_run" };
+            } catch {
+              result = { status: "history_unavailable" };
+            }
+            if (!run && Date.now() - mtime < RESULT_WAIT_MS) {
+              schedule(5e3);
+              continue;
+            }
+            if (controller.signal.aborted) return;
+            if (run) {
+              const latest = await readPrivateJson(paths.config, paths.uid);
+              if (latest.mtime !== settings.mtime || JSON.stringify(latest.value) !== JSON.stringify(settings.value)) {
+                schedule(250);
+                continue;
+              }
+              policies = { [run.automationId]: {
+                ...config,
+                expiresAt: run.automationId === config.automationId ? Number.MAX_SAFE_INTEGER : config.testExpiresAt
+              } };
+              result = await send(run, { markdown: report.markdown });
+            }
+          }
+        } catch (error) {
+          if (missingFile(error)) continue;
+        }
+        await checkReportPaths(paths);
+        await writePrivateAtomic(paths.receipts, name, JSON.stringify({
+          date: name.slice(0, 10),
+          at: (/* @__PURE__ */ new Date()).toISOString(),
+          ...result
+        }), true);
+        await unlink2(file);
+        log(result.status);
+      }
+    } catch {
+      log("inbox_unavailable");
+    } finally {
+      scanning = false;
+    }
+  }
+  __name(scan, "scan");
+  schedule(0);
+  log("watching");
+  return stop;
+}
+__name(startReportInbox, "startReportInbox");
+
+// src/worker/pipeline.ts
+import { randomUUID as randomUUID6 } from "node:crypto";
+
+// src/worker/agents/orcaArtifacts.ts
+import { randomUUID as randomUUID4 } from "node:crypto";
+import { unlink as unlink3, writeFile as writeFile2 } from "node:fs/promises";
+import os3 from "node:os";
+import path5 from "node:path";
+var DEFAULT_SHARE_TIMEOUT_MS = 3e4;
+function sanitizeFilename(title) {
+  const cleaned = title.replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+  return cleaned || "reply";
+}
+__name(sanitizeFilename, "sanitizeFilename");
+function extractShareResult(stdout) {
+  const trimmed = stdout.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    const candidate = parsed.result && typeof parsed.result === "object" && !Array.isArray(parsed.result) ? parsed.result : parsed;
+    const url2 = typeof candidate.url === "string" && candidate.url || typeof candidate.shareUrl === "string" && candidate.shareUrl || typeof candidate.link === "string" && candidate.link || "";
+    if (url2) {
+      const id = typeof candidate.id === "string" && candidate.id || typeof candidate.artifactId === "string" && candidate.artifactId || void 0;
+      return id ? { url: url2, id } : { url: url2 };
+    }
+  } catch {
+  }
+  const urlMatch = trimmed.match(/https?:\/\/[^\s"'<>]+/);
+  if (urlMatch) {
+    return { url: urlMatch[0] };
+  }
+  return null;
+}
+__name(extractShareResult, "extractShareResult");
+async function shareOrcaArtifact(params) {
+  const orcaBin = await resolveOrcaBinary();
+  if (!orcaBin) return null;
+  const title = params.title.trim() || "Feishu Bridge Reply";
+  const body = params.markdown.trim();
+  if (!body) return null;
+  const content = /^#\s/.test(body) ? body : `# ${title}
+
+${body}
+`;
+  const tmpFile = path5.join(
+    os3.tmpdir(),
+    `fab-artifact-${sanitizeFilename(title)}-${randomUUID4().slice(0, 8)}.md`
+  );
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DEFAULT_SHARE_TIMEOUT_MS);
+  const onExternalAbort = /* @__PURE__ */ __name(() => controller.abort(), "onExternalAbort");
+  if (params.signal) {
+    if (params.signal.aborted) {
+      clearTimeout(timer);
+      return null;
+    }
+    params.signal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  try {
+    await writeFile2(tmpFile, content, "utf8");
+    const res = await spawnCli({
+      binaryPath: orcaBin,
+      args: ["artifacts", "share", tmpFile, "--json"],
+      signal: controller.signal
+    });
+    if (res.aborted || res.exitCode !== 0) return null;
+    return extractShareResult(res.stdout);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    params.signal?.removeEventListener("abort", onExternalAbort);
+    await unlink3(tmpFile).catch(() => void 0);
+  }
+}
+__name(shareOrcaArtifact, "shareOrcaArtifact");
+
 // src/worker/feishu/contextFetcher.ts
 var MAX_LINE_CHARS = 240;
 var MAX_TOTAL_CHARS = 2500;
@@ -136577,8 +137260,8 @@ ${lines.reverse().join("\n")}
 __name(fetchRecentChatContext, "fetchRecentChatContext");
 
 // src/worker/feishu/multimodal.ts
-import { randomUUID as randomUUID4 } from "node:crypto";
-import { mkdir, readdir as readdir2, readFile as readFile2, rename, rm as rm2, stat as stat2 } from "node:fs/promises";
+import { randomUUID as randomUUID5 } from "node:crypto";
+import { mkdir, readdir as readdir3, readFile as readFile2, rename as rename2, rm as rm2, stat as stat2 } from "node:fs/promises";
 import os4 from "node:os";
 import path6 from "node:path";
 var MEDIA_ROOT = path6.join(os4.tmpdir(), "feishu-agent-bridge-media");
@@ -136620,7 +137303,7 @@ async function ensureMediaDir(botId) {
 }
 __name(ensureMediaDir, "ensureMediaDir");
 async function pruneOldMedia(dir, now) {
-  const entries = await readdir2(dir).catch(() => []);
+  const entries = await readdir3(dir).catch(() => []);
   for (const name of entries) {
     const full = path6.join(dir, name);
     const st = await stat2(full).catch(() => null);
@@ -136631,7 +137314,7 @@ async function pruneOldMedia(dir, now) {
 }
 __name(pruneOldMedia, "pruneOldMedia");
 async function transcribeFeishuAudio(client, opusPath, dir, logs, botId) {
-  const id = randomUUID4().replace(/-/g, "").slice(0, 16);
+  const id = randomUUID5().replace(/-/g, "").slice(0, 16);
   const ffmpeg = await findBinary("ffmpeg");
   let pcmBase64;
   let wavPath;
@@ -136795,7 +137478,7 @@ async function enrichIncomingMessage(params) {
     const dir = await ensureMediaDir(botId);
     for (let i = 0; i < msg.attachments.length; i++) {
       const att = msg.attachments[i];
-      const shortId = `${Date.now()}_${i + 1}_${randomUUID4().slice(0, 6)}`;
+      const shortId = `${Date.now()}_${i + 1}_${randomUUID5().slice(0, 6)}`;
       if (att.kind === "image") {
         try {
           const tmpPath = path6.join(dir, `img_${shortId}.tmp`);
@@ -136807,7 +137490,7 @@ async function enrichIncomingMessage(params) {
           const head = await readFile2(tmpPath);
           const ext = detectImageExt(head);
           const finalPath = path6.join(dir, `screenshot_${shortId}${ext}`);
-          await rename(tmpPath, finalPath);
+          await rename2(tmpPath, finalPath);
           downloadedImages.push(finalPath);
         } catch (err) {
           logs.warn("feishu", `Failed to download image (${att.fileKey}): ${String(err)}`, botId);
@@ -137070,279 +137753,6 @@ function parseBuiltinCommand(text) {
   return null;
 }
 __name(parseBuiltinCommand, "parseBuiltinCommand");
-
-// src/worker/session/sessionStore.ts
-var SESSIONS_STORAGE_KEY = "fab:sessions:v1";
-var MAX_TOTAL_SESSIONS = 100;
-var MAX_TURN_CHARS = 4e3;
-function makeSessionKey(chatType, chatId, senderOpenId, threadId) {
-  if (chatType === "p2p") {
-    return `p2p:${senderOpenId || chatId}`;
-  }
-  if (chatType === "topic" || threadId) {
-    return `topic:${chatId}:${threadId || chatId}`;
-  }
-  return `group:${chatId}`;
-}
-__name(makeSessionKey, "makeSessionKey");
-var SessionStore = class {
-  static {
-    __name(this, "SessionStore");
-  }
-  sessions = /* @__PURE__ */ new Map();
-  orca;
-  constructor(orca) {
-    this.orca = orca;
-  }
-  mapKey(botId, sessionKey) {
-    return `${botId}::${sessionKey}`;
-  }
-  async load() {
-    if (!this.orca || !this.orca.host.has("storage.get")) return;
-    try {
-      const res = await callHostWithRetry(
-        () => this.orca.host.call("storage.get", { key: SESSIONS_STORAGE_KEY })
-      );
-      if (Array.isArray(res.value)) {
-        for (const raw of res.value) {
-          const rec = raw;
-          if (rec && typeof rec.botId === "string" && typeof rec.sessionKey === "string") {
-            this.sessions.set(this.mapKey(rec.botId, rec.sessionKey), rec);
-          }
-        }
-      }
-    } catch {
-    }
-  }
-  async persist() {
-    if (!this.orca || !this.orca.host.has("storage.set")) return;
-    const list = JSON.parse(
-      JSON.stringify(
-        Array.from(this.sessions.values()).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_TOTAL_SESSIONS)
-      )
-    );
-    await callHostWithRetry(
-      () => this.orca.host.call("storage.set", {
-        key: SESSIONS_STORAGE_KEY,
-        value: list
-      })
-    ).catch(() => void 0);
-  }
-  listByBot(botId) {
-    return Array.from(this.sessions.values()).filter((s) => s.botId === botId).sort((a, b) => b.updatedAt - a.updatedAt);
-  }
-  listAll() {
-    return Array.from(this.sessions.values()).sort((a, b) => b.updatedAt - a.updatedAt);
-  }
-  get(botId, sessionKey) {
-    return this.sessions.get(this.mapKey(botId, sessionKey));
-  }
-  async appendTurn(params) {
-    const key = this.mapKey(params.botId, params.sessionKey);
-    const now = Date.now();
-    const existing = this.sessions.get(key);
-    const turns = existing ? [...existing.turns] : [];
-    turns.push(
-      { role: "user", content: params.userText.slice(0, MAX_TURN_CHARS), timestamp: now },
-      { role: "assistant", content: params.assistantText.slice(0, MAX_TURN_CHARS), timestamp: now }
-    );
-    const maxEntries = Math.max(1, params.maxHistoryTurns) * 2;
-    const trimmed = turns.length > maxEntries ? turns.slice(turns.length - maxEntries) : turns;
-    const rec = {
-      sessionKey: params.sessionKey,
-      botId: params.botId,
-      chatId: params.chatId,
-      chatType: params.chatType,
-      threadId: params.threadId ?? existing?.threadId,
-      senderOpenId: params.senderOpenId ?? existing?.senderOpenId,
-      paused: existing?.paused,
-      contextSynced: existing?.contextSynced,
-      agentIdOverride: existing?.agentIdOverride,
-      modelOverride: existing?.modelOverride,
-      orcaSessionId: existing?.orcaSessionId,
-      orcaHandle: existing?.orcaHandle,
-      orcaSurface: existing?.orcaSurface,
-      turns: trimmed,
-      updatedAt: now
-    };
-    this.sessions.set(key, rec);
-    await this.persist();
-    return rec;
-  }
-  async bindOrcaSession(params) {
-    const key = this.mapKey(params.botId, params.sessionKey);
-    const existing = this.sessions.get(key);
-    const rec = existing ? {
-      ...existing,
-      chatType: params.chatType,
-      threadId: params.threadId ?? existing.threadId,
-      turns: existing.orcaSessionId === params.orcaSessionId ? existing.turns : [],
-      contextSynced: existing.orcaSessionId === params.orcaSessionId ? existing.contextSynced : false,
-      orcaSessionId: params.orcaSessionId,
-      orcaHandle: params.orcaHandle,
-      orcaSurface: params.orcaSurface,
-      updatedAt: Date.now()
-    } : {
-      sessionKey: params.sessionKey,
-      botId: params.botId,
-      chatId: params.chatId,
-      chatType: params.chatType,
-      threadId: params.threadId,
-      senderOpenId: params.senderOpenId,
-      contextSynced: false,
-      orcaSessionId: params.orcaSessionId,
-      orcaHandle: params.orcaHandle,
-      orcaSurface: params.orcaSurface,
-      turns: [],
-      updatedAt: Date.now()
-    };
-    this.sessions.set(key, rec);
-    await this.persist();
-    return rec;
-  }
-  isBoundElsewhere(id, botId, sessionKey) {
-    return this.listAll().some((s) => s.orcaSessionId === id && (s.botId !== botId || s.sessionKey !== sessionKey));
-  }
-  async clearOrcaBinding(botId, sessionKey) {
-    const key = this.mapKey(botId, sessionKey);
-    const existing = this.sessions.get(key);
-    if (!existing) return;
-    const next = { ...existing, paused: false, turns: [], updatedAt: Date.now() };
-    delete next.orcaSessionId;
-    delete next.orcaHandle;
-    delete next.orcaSurface;
-    delete next.contextSynced;
-    this.sessions.set(key, next);
-    await this.persist();
-  }
-  async clearAllOrcaBindingsForBot(botId) {
-    let changed = false;
-    for (const [key, rec] of this.sessions.entries()) {
-      if (rec.botId === botId && rec.orcaSessionId) {
-        const next = { ...rec, updatedAt: Date.now() };
-        delete next.orcaSessionId;
-        delete next.orcaHandle;
-        delete next.orcaSurface;
-        delete next.contextSynced;
-        this.sessions.set(key, next);
-        changed = true;
-      }
-    }
-    if (changed) {
-      await this.persist();
-    }
-  }
-  async markContextSynced(botId, sessionKey) {
-    const key = this.mapKey(botId, sessionKey);
-    const existing = this.sessions.get(key);
-    if (!existing || existing.contextSynced) return;
-    this.sessions.set(key, { ...existing, contextSynced: true, updatedAt: Date.now() });
-    await this.persist();
-  }
-  async resetContextSyncForBot(botId) {
-    let changed = false;
-    for (const [key, rec] of this.sessions.entries()) {
-      if (rec.botId === botId && rec.contextSynced) {
-        this.sessions.set(key, { ...rec, contextSynced: false, updatedAt: Date.now() });
-        changed = true;
-      }
-    }
-    if (changed) await this.persist();
-  }
-  async setPaused(botId, sessionKey, chatId, chatType, paused, threadId, senderOpenId) {
-    const key = this.mapKey(botId, sessionKey);
-    const existing = this.sessions.get(key);
-    const rec = existing ? {
-      ...existing,
-      chatType,
-      threadId: threadId ?? existing.threadId,
-      paused,
-      updatedAt: Date.now()
-    } : {
-      sessionKey,
-      botId,
-      chatId,
-      chatType,
-      threadId,
-      senderOpenId,
-      paused,
-      turns: [],
-      updatedAt: Date.now()
-    };
-    this.sessions.set(key, rec);
-    await this.persist();
-    return rec;
-  }
-  async setAgentOverride(botId, sessionKey, chatId, chatType, agentId, threadId) {
-    const key = this.mapKey(botId, sessionKey);
-    const existing = this.sessions.get(key);
-    const rec = existing ? {
-      ...existing,
-      chatType,
-      threadId: threadId ?? existing.threadId,
-      agentIdOverride: agentId,
-      // Switching agent starts a fresh Orca session for the new agent
-      orcaSessionId: void 0,
-      orcaHandle: void 0,
-      orcaSurface: void 0,
-      contextSynced: void 0,
-      updatedAt: Date.now()
-    } : {
-      sessionKey,
-      botId,
-      chatId,
-      chatType,
-      threadId,
-      agentIdOverride: agentId,
-      turns: [],
-      updatedAt: Date.now()
-    };
-    this.sessions.set(key, rec);
-    await this.persist();
-    return rec;
-  }
-  async setModelOverride(botId, sessionKey, chatId, chatType, model, threadId) {
-    const key = this.mapKey(botId, sessionKey);
-    const existing = this.sessions.get(key);
-    const rec = existing ? { ...existing, chatType, threadId: threadId ?? existing.threadId, modelOverride: model, updatedAt: Date.now() } : {
-      sessionKey,
-      botId,
-      chatId,
-      chatType,
-      threadId,
-      modelOverride: model,
-      turns: [],
-      updatedAt: Date.now()
-    };
-    this.sessions.set(key, rec);
-    await this.persist();
-    return rec;
-  }
-  async clear(botId, sessionKey) {
-    if (sessionKey) {
-      this.sessions.delete(this.mapKey(botId, sessionKey));
-    } else {
-      for (const [k, rec] of this.sessions.entries()) {
-        if (rec.botId === botId) this.sessions.delete(k);
-      }
-    }
-    await this.persist();
-  }
-  buildPromptWithContext(botId, sessionKey, userMessage) {
-    const rec = this.get(botId, sessionKey);
-    if (!rec || rec.turns.length === 0) {
-      return userMessage;
-    }
-    const historyLines = rec.turns.map(
-      (t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.content}`
-    );
-    return `Previous conversation context:
-${historyLines.join("\n\n")}
-
-Current user message:
-${userMessage}`;
-  }
-};
 
 // src/worker/pipeline.ts
 var CONFIRM_TTL_MS = 5 * 60 * 1e3;
@@ -137891,8 +138301,8 @@ ${enriched.warnings.join("\n")}` : "";
   }
   async requestUserConfirmation(params) {
     this.pruneExpiredConfirms();
-    const token = randomUUID5();
-    const taskId = randomUUID5();
+    const token = randomUUID6();
+    const taskId = randomUUID6();
     const preview = params.prompt.length > 160 ? `${params.prompt.slice(0, 160)}\u2026` : params.prompt;
     const pending = {
       token,
@@ -138192,7 +138602,7 @@ ${enriched.warnings.join("\n")}` : "";
       });
       return;
     }
-    const taskId = params.existingTaskId ?? randomUUID5();
+    const taskId = params.existingTaskId ?? randomUUID6();
     const startedAt = Date.now();
     const controller = new AbortController();
     const execState = {
@@ -138563,8 +138973,8 @@ ${footer}`;
 };
 
 // src/worker/store/botStore.ts
-import { randomUUID as randomUUID6 } from "node:crypto";
-import { mkdir as mkdir2, readFile as readFile3, rename as rename2, writeFile as writeFile3 } from "node:fs/promises";
+import { randomUUID as randomUUID7 } from "node:crypto";
+import { mkdir as mkdir2, readFile as readFile3, rename as rename3, writeFile as writeFile3 } from "node:fs/promises";
 import os5 from "node:os";
 import path8 from "node:path";
 var BOTS_STORAGE_KEY = "fab:bots:v1";
@@ -138726,7 +139136,7 @@ var BotStore = class {
         JSON.stringify({ version: 1, savedAt, bots }),
         { encoding: "utf8", mode: 384 }
       );
-      await rename2(tmp, BOTS_MIRROR_FILE);
+      await rename3(tmp, BOTS_MIRROR_FILE);
     } catch (err) {
       this.logs.warn("store", `Failed to write bot mirror: ${String(err)}`);
     }
@@ -138871,7 +139281,7 @@ var BotStore = class {
   }
   async create(input) {
     const now = Date.now();
-    const id = randomUUID6();
+    const id = randomUUID7();
     const config = {
       id,
       name: input.name,
@@ -139003,7 +139413,7 @@ var BotStore = class {
 };
 
 // src/worker/store/logStore.ts
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { randomUUID as randomUUID8 } from "node:crypto";
 var MAX_LOGS = 300;
 var LogStore = class {
   static {
@@ -139035,7 +139445,7 @@ var LogStore = class {
   log(level, scope, message, botId) {
     const cleanMsg = this.sanitize(message);
     const entry = {
-      id: randomUUID7(),
+      id: randomUUID8(),
       timestamp: Date.now(),
       level,
       ...botId ? { botId } : {},
@@ -139397,7 +139807,15 @@ async function activate(orca) {
   );
   await botManager.syncAllEnabled();
   await syncStatusBar();
+  const stopReportInbox = process.platform === "darwin" ? await startReportInbox(
+    { host: orca.host, botStore, sessions: sessionStore, botManager },
+    (event) => logs.info("scheduled-report", event)
+  ).catch(() => {
+    logs.warn("scheduled-report", "Could not start the private report inbox");
+    return void 0;
+  }) : void 0;
   activeTeardown = /* @__PURE__ */ __name(async () => {
+    stopReportInbox?.();
     logs.info("worker", "Worker shutting down, closing Feishu sockets...");
     try {
       agentStatusSub?.dispose();

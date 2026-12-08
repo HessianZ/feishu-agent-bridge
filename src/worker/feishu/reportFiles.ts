@@ -1,0 +1,109 @@
+import { execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
+import { link, lstat, open, realpath, rename, unlink } from 'node:fs/promises'
+import { userInfo } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+
+export const REPORT_LIMIT = 8_000
+const FILE_LIMIT = REPORT_LIMIT * 6 + 256
+export const reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/
+export const reportDate = (time: number, timezone: string) =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(time)
+
+export function reportPaths() {
+  const account = userInfo()
+  if (!process.getuid || process.getuid() !== account.uid ||
+      process.geteuid?.() !== account.uid || account.uid === 0) throw new Error('unsupported_account')
+  const parent = join(account.homedir, '.feishu-agent-bridge')
+  const root = join(parent, 'scheduled-report')
+  return {
+    uid: account.uid, parent, root, config: join(root, 'settings.json'),
+    inbox: join(root, 'inbox'), receipts: join(root, 'receipts')
+  }
+}
+
+export type ReportPaths = ReturnType<typeof reportPaths>
+
+async function refuseMacAcl(path: string): Promise<void> {
+  if (process.platform !== 'darwin') return
+  const { stdout } = await promisify(execFile)('/bin/ls', ['-lde', path], {
+    timeout: 2_000, maxBuffer: 32_768
+  })
+  if (/^\s*\d+:\s/m.test(stdout)) throw new Error('unsafe_acl')
+}
+
+export async function checkReportDirectory(path: string, uid: number): Promise<void> {
+  const st = await lstat(path)
+  if (!st.isDirectory() || st.uid !== uid || (st.mode & 0o7777) !== 0o700 ||
+      await realpath(path) !== path) throw new Error('unsafe_directory')
+  await refuseMacAcl(path)
+}
+
+export async function checkReportPaths(paths: ReportPaths): Promise<void> {
+  for (const path of [paths.parent, paths.root, paths.inbox, paths.receipts]) {
+    await checkReportDirectory(path, paths.uid)
+  }
+}
+
+export function missingFile(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+}
+
+export async function readPrivateJson(path: string, uid: number) {
+  const fd = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const st = await fd.stat()
+    if (!st.isFile() || st.uid !== uid || (st.mode & 0o7777) !== 0o600 ||
+        st.nlink !== 1 || st.size > FILE_LIMIT) throw new Error('unsafe_file')
+    await refuseMacAcl(path)
+    const buffer = Buffer.alloc(st.size)
+    const { bytesRead } = await fd.read(buffer)
+    const after = await fd.stat()
+    if (bytesRead !== st.size || after.size !== st.size || after.mtimeMs !== st.mtimeMs) {
+      throw new Error('file_changed')
+    }
+    return { value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer)) as unknown,
+      mtime: st.mtimeMs }
+  } finally {
+    await fd.close()
+  }
+}
+
+export function encodeReport(value: unknown) {
+  const report = value as { date?: unknown; markdown?: unknown } | null
+  if (!report || typeof report !== 'object' || Object.keys(report).length !== 2 ||
+      typeof report.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(report.date) ||
+      typeof report.markdown !== 'string') throw new Error('invalid_input')
+  const date = report.date
+  const time = Date.parse(date)
+  const markdown = report.markdown.trim()
+  if (!Number.isFinite(time) || reportDate(time, 'UTC') !== date ||
+      !markdown || Buffer.byteLength(markdown) > REPORT_LIMIT ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(markdown)) throw new Error('invalid_input')
+  const content = JSON.stringify({ date, markdown })
+  const digest = createHash('sha256').update(content).digest('hex')
+  return { date, markdown, content, name: `${date}.${digest}.json`, marker: `FAB-REPORT-READY ${digest}` }
+}
+
+export async function writePrivateAtomic(directory: string, name: string, data: string, replace: boolean) {
+  if (!reportName.test(name)) throw new Error('invalid_filename')
+  const temporary = join(directory, `.publish-${randomUUID()}`)
+  const target = join(directory, name)
+  const fd = await open(temporary, 'wx', 0o600)
+  try {
+    try {
+      await fd.writeFile(data)
+      await fd.sync()
+    } finally {
+      await fd.close()
+    }
+    if (replace) await rename(temporary, target)
+    else await link(temporary, target)
+  } finally {
+    await unlink(temporary).catch(error => {
+      if (!missingFile(error)) throw error
+    })
+  }
+}

@@ -9,8 +9,7 @@ import { buildMarkdownPost, sendScheduledMarkdownPost } from './cardBuilder'
 const POLICY_KEY = 'fab:scheduled-reports:v1'
 const MAX_MARKDOWN_BYTES = 8_000
 
-// This value must come from Orca's verifier for the current invocation. The
-// worker deliberately has no registration until Orca supplies that interface.
+// Trusted data selected from Orca's completed run history by the local inbox.
 type VerifiedAutomationRun = Readonly<{
   automationId: string
   host: 'local' | 'remote'
@@ -95,6 +94,7 @@ export function createScheduledReportSender(deps: {
   botStore: Pick<BotStore, 'getConfig'>
   sessions: Pick<SessionStore, 'get'>
   botManager: Pick<FeishuBotManager, 'getClient'>
+  loadPolicies?: () => Promise<unknown>
 }): (run: VerifiedAutomationRun | null, input: unknown) => Promise<Result> {
   const active = new Set<string>()
 
@@ -117,8 +117,10 @@ export function createScheduledReportSender(deps: {
 
     let policy: Policy | undefined
     try {
-      const config = await callHostWithRetry(() => deps.host.call('storage.get', { key: POLICY_KEY }))
-      policy = readPolicy(config.value, run.automationId, Date.now())
+      const value = deps.loadPolicies
+        ? await deps.loadPolicies()
+        : (await callHostWithRetry(() => deps.host.call('storage.get', { key: POLICY_KEY }))).value
+      policy = readPolicy(value, run.automationId, Date.now())
     } catch {
       return { status: 'storage_unavailable' }
     }

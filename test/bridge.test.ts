@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import type { Client } from '@larksuiteoapi/node-sdk'
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -17,6 +20,8 @@ import { spawnCli } from '../src/worker/agents/cliRunner.ts'
 import { extractAiFollowUps } from '../src/worker/feishu/followUp.ts'
 import { buildConfirmCard, buildReplyCard, sendMarkdownBubbleReply } from '../src/worker/feishu/cardBuilder.ts'
 import { createScheduledReportSender } from '../src/worker/feishu/scheduledReport.ts'
+import { selectReportRun } from '../src/worker/feishu/reportInbox.ts'
+import { checkReportDirectory, encodeReport, readPrivateJson, writePrivateAtomic } from '../src/worker/feishu/reportFiles.ts'
 import { validateBotCreateInput, ValidationError } from '../src/shared/validation.ts'
 import { DEFAULT_TRIGGER_RULES, type BotConfig } from '../src/shared/types.ts'
 
@@ -53,7 +58,7 @@ function makeBot(overrides: Partial<BotConfig> = {}): BotConfig {
   }
 }
 
-describe('Scheduled report sender (no worker entry point)', () => {
+describe('Scheduled report sender', () => {
   const policyKey = 'fab:scheduled-reports:v1'
   const appId = 'cli_0000000000000001'
   const chatId = 'oc_fixture_group'
@@ -218,6 +223,70 @@ describe('Scheduled report sender (no worker entry point)', () => {
     assert.equal(sent.receiptSaved, false)
     assert.deepEqual(await createSender()(run, input), { status: 'delivery_unknown', uuid: sent.uuid })
     assert.equal(requests.length, 1)
+  })
+})
+
+describe('Private report inbox', () => {
+  const data = { date: '2024-03-01', markdown: 'Synthetic daily report' }
+  const approved = 'fixture-automation'
+  const submitted = Date.UTC(2024, 2, 1, 14, 1)
+  const report = { ...encodeReport(data), mtime: submitted }
+  const result = {
+    automationId: approved, trigger: 'scheduled', status: 'completed', sessionKind: 'chat',
+    chatSessionId: 'fixture-chat', scheduledFor: Date.UTC(2024, 2, 1, 14),
+    startedAt: submitted - 5_000, dispatchedAt: submitted - 4_000, error: null,
+    outputSnapshot: { capturedAt: submitted + 20_000, truncated: false, content: report.marker }
+  }
+
+  it('requires the approved completed run to contain an exact digest of this dated input', () => {
+    const select = (row: typeof result, input = report, now = submitted + 21_000) =>
+      selectReportRun([row], approved, false, input, 'Asia/Shanghai', now)
+    assert.equal(select(result), result)
+    for (const change of [
+      { automationId: 'other-automation' }, { trigger: 'manual' }, { status: 'dispatched' },
+      { chatSessionId: '' }, { dispatchedAt: submitted + 1 },
+      { outputSnapshot: { ...result.outputSnapshot, capturedAt: submitted - 1 } },
+      { outputSnapshot: { ...result.outputSnapshot, truncated: true } },
+      { outputSnapshot: { ...result.outputSnapshot, content: `I found ${report.marker}` } },
+      { outputSnapshot: { ...result.outputSnapshot, content: 'Fixture report from another turn' } }
+    ]) assert.equal(select({ ...result, ...change }), undefined)
+    assert.equal(select(result, { ...encodeReport({ ...data, markdown: 'Changed' }), mtime: submitted }), undefined)
+    assert.equal(select(result, report, submitted + 3 * 3600_000), undefined)
+    assert.throws(() => encodeReport({ ...data, automationId: approved }), /invalid_input/)
+    assert.throws(() => encodeReport({ ...data, chatId: 'oc_other' }), /invalid_input/)
+    assert.throws(() => encodeReport({ ...data, mode: 'send' }), /invalid_input/)
+    assert.throws(() => encodeReport({ ...data, date: '2024-02-30' }), /invalid_input/)
+  })
+
+  it('admits only owner-private canonical paths and publishes without overwriting pending input', async () => {
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'fabric-report-'))
+    const uid = process.getuid!()
+    try {
+      const inbox = join(root, 'inbox')
+      await mkdir(inbox, { mode: 0o700 })
+      await checkReportDirectory(inbox, uid)
+      await assert.rejects(checkReportDirectory(inbox, uid + 1), /unsafe_directory/)
+      await chmod(inbox, 0o755)
+      await assert.rejects(checkReportDirectory(inbox, uid), /unsafe_directory/)
+      await chmod(inbox, 0o700)
+      await symlink(inbox, join(root, 'link'))
+      await assert.rejects(checkReportDirectory(join(root, 'link'), uid), /unsafe_directory/)
+      await writePrivateAtomic(inbox, report.name, report.content, false)
+      await assert.rejects(writePrivateAtomic(inbox, report.name, report.content, false), { code: 'EEXIST' })
+      const pending = join(inbox, report.name)
+      assert.deepEqual((await readPrivateJson(pending, uid)).value, data)
+      await assert.rejects(readPrivateJson(pending, uid + 1), /unsafe_file/)
+      await chmod(pending, 0o644)
+      await assert.rejects(readPrivateJson(pending, uid), /unsafe_file/)
+      const outsider = join(root, 'outside.json')
+      await writeFile(outsider, report.content, { mode: 0o600 })
+      const pointer = join(inbox, 'linked.json')
+      await symlink(outsider, pointer)
+      await assert.rejects(readPrivateJson(pointer, uid), { code: 'ELOOP' })
+      await assert.rejects(writePrivateAtomic(inbox, '../outside.json', report.content, false), /invalid_filename/)
+    } finally {
+      await rm(root, { recursive: true })
+    }
   })
 })
 

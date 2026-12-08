@@ -1,21 +1,51 @@
-# Scheduled report sender
+# Deliver an Orca daily report to Feishu
 
-Orca 1.4.295 lacks a supported plugin entry point that can verify the automation responsible for a particular call. The sender in `src/worker/feishu/scheduledReport.ts` has no worker registration, so the plugin exposes no scheduled-report command or inbound trigger.
+On macOS, the Bridge worker watches one account-private inbox under `~/.feishu-agent-bridge/scheduled-report`. The worker checks pending files at startup and closes its watcher on shutdown. When a file is pending, the worker checks Orca's public local run history for up to ten minutes while the agent finishes. Existing inbound routes, rules and replies use the same worker.
 
-## Runtime evidence
+## Configure the local inbox
 
-- The version-matched authoring guide and generated types expose automation management to workers. The worker events and hooks carry no automation run identity.
-- The installed runtime's `plugins.invokeCommand` dispatches the command ID and caller-supplied arguments. The worker receives a cancellation signal. Panel requests identify the frame. On this build, `orca plugin dev request` rejects an installed plugin, and `orca plugin request` is unknown.
-- Orca bot tool grants identify the bot or session. An automation can continue the same bot chat used by other turns, so a session ID and a matching automation record do not prove which turn made a call.
+Create `scheduled-report` and its `inbox` and `receipts` directories with mode `0700`, owned by the account that runs Orca. Use a regular `0600` file named `settings.json` and start or restart the installed worker once to pick up the inbox. All values below are synthetic. Use the existing Bridge configuration and group binding for the actual values. Leave Feishu secrets in Orca's existing plugin vault.
 
-A host integration needs to verify the current invocation as a local automation run and supply its automation ID and scheduled timestamp separately from the message body. The plugin would then read its own operator-managed policy at `fab:scheduled-reports:v1`, keyed by the verified automation ID. An entry pins the Bridge bot ID, Feishu app ID, region (`domain`), group chat ID and report time zone. Its mode is either `send` or `dry_run`. A dry-run entry also requires a future `expiresAt` in epoch milliseconds. The input contract is a single `markdown` string. The sender checks the current bot, SDK client and explicit group session binding. Dry run returns their configured identifiers and the report date without calling Feishu.
+```json
+{
+  "automationId": "12345678-1234-1234-1234-123456789abc",
+  "botId": "fixture-bot",
+  "appId": "cli_0000000000000001",
+  "chatId": "oc_fixture_group",
+  "domain": "feishu",
+  "timezone": "Asia/Shanghai",
+  "mode": "dry_run"
+}
+```
 
-## Delivery and recovery
+The daily path admits local `scheduled` chat runs from 22:00 in the specified time zone. The report date comes from the scheduled occurrence. Files must have been published between the run's dispatch and the captured result, and the run must be at most two hours old. For a one-time test, add `testAutomationId` for a different local chat automation and `testExpiresAt` as a future epoch timestamp in milliseconds. This entry admits a manual run and works only in `dry_run` mode. Remove these fields once the test receipt arrives.
 
-The sender derives a stable Feishu `uuid` from the automation ID and the scheduled timestamp's local calendar date. It records a pending attempt in Orca's plugin storage before calling the existing SDK client with a native Markdown post. A confirmed success returns Feishu's `message_id` and reports whether the receipt was saved. A repeat on that date returns the saved receipt. The sender rejects older dates after a newer period has started. A Feishu rejection returns its API code. A lost, incomplete or late result leaves the period pending and later calls return `delivery_unknown`. The sender issues no automatic retries for a reserved period. An operator must check delivery before any manual resend. Callers should also check delivery if a receipt was returned with `receiptSaved: false`. Feishu's UUID deduplication lasts one hour. The local ledger protects the period across worker restarts and assumes one active worker in the plugin namespace. [Feishu Send message API](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/create?lang=en-US)
+## Publish from the existing automation
 
-## Installation boundary
+Use the publisher from the private local release folder. The only arguments are the command `publish` and the report date. Pipe the short, final Markdown through stdin after drafting and reading it back in the Home Chat workflow.
 
-The market install derives its key from the original publisher. Installing from a fork's Git URL derives a different key. The current host stores plugin data and the encrypted vault under the qualified key. Confirm a same-key replacement against the candidate host and prepare rollback before approving installation. A local-path install with an explicit legacy publisher is a candidate on this Orca build. Verify the planned key and plugin access before approval. Retain the exact original market artifact and source pin, and keep backup storage and the ciphertext vault local with their current file permissions. Verify replacement and rollback with one worker at a time. Uninstall removes plugin data and is unsuitable for a same-key rollback.
+```sh
+node "$HOME/.feishu-agent-bridge/scheduled-report-release/dist/publish-report.mjs" publish 2026-01-25 < summary.md
+```
 
-The existing market install was kept running. The installed worker matched the original artifact, and the bot connection and group session binding were checked read-only. The sender tests use synthetic policies, bindings and SDK responses. Activation and an installed automation dry run require the host invocation described above.
+After the command succeeds, include its exact `FAB-REPORT-READY <digest>` line on its own in the automation's final reply. Keep the draft where it already belongs. The watcher requires the exact line in the authorized run's successful, untruncated `outputSnapshot` from `orca automations runs`. A file's date and the agent session alone cannot establish receipt by the scheduled automation. End the turn before checking the receipt so Orca can save the result.
+
+```sh
+node "$HOME/.feishu-agent-bridge/scheduled-report-release/dist/publish-report.mjs" receipt 2026-01-25 "$digest"
+```
+
+The receipt is private and records status, date and time. A dry run returns the configured bot, application and group identities. Live success returns the Feishu `message_id`; a same-period repeat returns the saved original ID. A rejected response returns an API code. A timeout or ambiguous response reserves the period and returns `delivery_unknown`, and a persistence error after success returns the received ID with `receiptSaved: false`. Confirm delivery before any manual resend. A receipt read before completion reports that it is pending.
+
+The worker derives a stable Feishu `uuid` from the automation ID and the scheduled date. It writes a durable pending record before using the existing connected app's SDK. The ledger assumes one active worker in a namespace and rejects older periods after a newer one begins. Feishu deduplicates requests sharing a UUID for one hour. [Feishu Send message API](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/create?lang=en-US)
+
+## Trust and maintenance
+
+The publisher and worker use the effective macOS account, canonical paths and explicit owner and permission checks. Extended ACLs, symlinks and hard-linked payloads are rejected. Inputs accept only date and Markdown. Receipts exclude report text and secrets. Another authorized process running as the same macOS account can write the inbox and configuration, so the account remains the administrative trust boundary. An ordinary Feishu turn has no direct inbox or sender capability. A Bridge agent with unrestricted shell access on the same account can write a file, but delivery still requires its exact digest in the approved automation's own complete result. Isolate group agents under a restricted account or sandbox if those agents should not have ordinary access to the maintenance files.
+
+To enable live sending, wait for the dry-run receipt, check the identities, drain pending inputs, remove the temporary automation fields, and atomically update the account-private config to `"mode": "send"`. A config edit invalidates an older pending file. Check the first live receipt in Orca and confirm its message in the group. This workflow uses the approved existing automation; the watcher creates no additional automations.
+
+## Install and roll back
+
+The local package must declare the original `evanbiz08` publisher in its staged manifest so Orca derives `evanbiz08.feishu-agent-bridge`. This host refuses a direct move from its community catalog source to a local folder, even after the candidate has been reviewed. First verify the community rollback artifact and back up the plugin's private data directory with the encrypted vault intact. Stop the old worker, take a final byte-checked backup, and remove the old source through Orca before restoring the private directory under the same key and installing with the exact local fingerprint. Do this in a maintenance window with the inbox set to dry run. Verify the existing binding, configuration, vault, and WebSocket after installation. Never run two Bridge workers with the same credentials.
+
+Rollback uses the verified original community source, `orca plugin install evanbiz08.feishu-agent-bridge --catalog community --environment local`. Confirm the original content hash and version before the source transition. Stop the active worker and preserve its data and report ledger. Restore the data under the same key before allowing the community worker to start. Keep the backup private and retain original permissions. A reinstall that leaves the original marketplace source in place keeps its storage, while uninstall removes it.

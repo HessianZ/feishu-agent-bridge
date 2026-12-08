@@ -1,0 +1,140 @@
+// src/worker/feishu/publishReport.ts
+import { join as join2 } from "node:path";
+
+// src/worker/feishu/reportFiles.ts
+import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { link, lstat, open, realpath, rename, unlink } from "node:fs/promises";
+import { userInfo } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+var REPORT_LIMIT = 8e3;
+var FILE_LIMIT = REPORT_LIMIT * 6 + 256;
+var reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/;
+var reportDate = (time, timezone) => new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(time);
+function reportPaths() {
+  const account = userInfo();
+  if (!process.getuid || process.getuid() !== account.uid || process.geteuid?.() !== account.uid || account.uid === 0) throw new Error("unsupported_account");
+  const parent = join(account.homedir, ".feishu-agent-bridge");
+  const root = join(parent, "scheduled-report");
+  return {
+    uid: account.uid,
+    parent,
+    root,
+    config: join(root, "settings.json"),
+    inbox: join(root, "inbox"),
+    receipts: join(root, "receipts")
+  };
+}
+async function refuseMacAcl(path) {
+  if (process.platform !== "darwin") return;
+  const { stdout } = await promisify(execFile)("/bin/ls", ["-lde", path], {
+    timeout: 2e3,
+    maxBuffer: 32768
+  });
+  if (/^\s*\d+:\s/m.test(stdout)) throw new Error("unsafe_acl");
+}
+async function checkReportDirectory(path, uid) {
+  const st = await lstat(path);
+  if (!st.isDirectory() || st.uid !== uid || (st.mode & 4095) !== 448 || await realpath(path) !== path) throw new Error("unsafe_directory");
+  await refuseMacAcl(path);
+}
+async function checkReportPaths(paths) {
+  for (const path of [paths.parent, paths.root, paths.inbox, paths.receipts]) {
+    await checkReportDirectory(path, paths.uid);
+  }
+}
+function missingFile(error) {
+  return error?.code === "ENOENT";
+}
+async function readPrivateJson(path, uid) {
+  const fd = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const st = await fd.stat();
+    if (!st.isFile() || st.uid !== uid || (st.mode & 4095) !== 384 || st.nlink !== 1 || st.size > FILE_LIMIT) throw new Error("unsafe_file");
+    await refuseMacAcl(path);
+    const buffer = Buffer.alloc(st.size);
+    const { bytesRead } = await fd.read(buffer);
+    const after = await fd.stat();
+    if (bytesRead !== st.size || after.size !== st.size || after.mtimeMs !== st.mtimeMs) {
+      throw new Error("file_changed");
+    }
+    return {
+      value: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer)),
+      mtime: st.mtimeMs
+    };
+  } finally {
+    await fd.close();
+  }
+}
+function encodeReport(value) {
+  const report = value;
+  if (!report || typeof report !== "object" || Object.keys(report).length !== 2 || typeof report.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(report.date) || typeof report.markdown !== "string") throw new Error("invalid_input");
+  const date = report.date;
+  const time = Date.parse(date);
+  const markdown = report.markdown.trim();
+  if (!Number.isFinite(time) || reportDate(time, "UTC") !== date || !markdown || Buffer.byteLength(markdown) > REPORT_LIMIT || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(markdown)) throw new Error("invalid_input");
+  const content = JSON.stringify({ date, markdown });
+  const digest = createHash("sha256").update(content).digest("hex");
+  return { date, markdown, content, name: `${date}.${digest}.json`, marker: `FAB-REPORT-READY ${digest}` };
+}
+async function writePrivateAtomic(directory, name, data, replace) {
+  if (!reportName.test(name)) throw new Error("invalid_filename");
+  const temporary = join(directory, `.publish-${randomUUID()}`);
+  const target = join(directory, name);
+  const fd = await open(temporary, "wx", 384);
+  try {
+    try {
+      await fd.writeFile(data);
+      await fd.sync();
+    } finally {
+      await fd.close();
+    }
+    if (replace) await rename(temporary, target);
+    else await link(temporary, target);
+  } finally {
+    await unlink(temporary).catch((error) => {
+      if (!missingFile(error)) throw error;
+    });
+  }
+}
+
+// src/worker/feishu/publishReport.ts
+async function main() {
+  const [command, date, digest, extra] = process.argv.slice(2);
+  const paths = reportPaths();
+  await checkReportPaths(paths);
+  if (command === "receipt" && !extra && reportName.test(`${date}.${digest}.json`)) {
+    const receipt = await readPrivateJson(join2(paths.receipts, `${date}.${digest}.json`), paths.uid);
+    console.log(JSON.stringify(receipt.value));
+    return;
+  }
+  if (command !== "publish" || !date || digest || process.stdin.isTTY) {
+    throw new Error("usage");
+  }
+  await readPrivateJson(paths.config, paths.uid);
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of process.stdin) {
+    bytes += chunk.length;
+    if (bytes > REPORT_LIMIT) throw new Error("report_too_large");
+    chunks.push(chunk);
+  }
+  const markdown = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+  const report = encodeReport({ date, markdown });
+  try {
+    await writePrivateAtomic(paths.inbox, report.name, report.content, false);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    const existing = await readPrivateJson(join2(paths.inbox, report.name), paths.uid);
+    if (encodeReport(existing.value).content !== report.content) throw new Error("conflicting_report");
+  }
+  console.log(report.marker);
+}
+main().catch((error) => {
+  const code = error?.code;
+  const message = error instanceof Error ? error.message : "";
+  console.error(`Scheduled report: ${code === "ENOENT" ? "not configured or receipt pending" : /^[a-z_]+$/.test(message) ? message : "delivery file rejected"}`);
+  process.exitCode = 1;
+});

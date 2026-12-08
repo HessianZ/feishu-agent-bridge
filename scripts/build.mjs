@@ -60,6 +60,16 @@ const panelConfig = {
   keepNames: true
 }
 
+/** @type {import('esbuild').BuildOptions} */
+const publisherConfig = {
+  entryPoints: [path.join(rootDir, 'src/worker/feishu/publishReport.ts')],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node22',
+  outfile: path.join(distDir, 'publish-report.mjs')
+}
+
 async function build() {
   await mkdir(distDir, { recursive: true })
   await Promise.all([
@@ -69,17 +79,18 @@ async function build() {
   ])
 
   if (watch) {
-    const [wCtx, pCtx] = await Promise.all([
+    const [wCtx, pCtx, rCtx] = await Promise.all([
       esbuild.context(workerConfig),
-      esbuild.context(panelConfig)
+      esbuild.context(panelConfig),
+      esbuild.context(publisherConfig)
     ])
-    await Promise.all([wCtx.watch(), pCtx.watch()])
+    await Promise.all([wCtx.watch(), pCtx.watch(), rCtx.watch()])
     console.log('[build] watching worker and panel...')
     return
   }
 
-  await Promise.all([esbuild.build(workerConfig), esbuild.build(panelConfig)])
-  console.log('[build] built dist/worker.mjs, dist/panel.js, dist/panel.css, dist/panel.html, dist/editor.html')
+  await Promise.all([esbuild.build(workerConfig), esbuild.build(panelConfig), esbuild.build(publisherConfig)])
+  console.log('[build] built worker, panels, and scheduled report publisher')
 }
 
 build().catch((err) => {

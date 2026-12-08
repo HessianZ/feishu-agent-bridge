@@ -17,6 +17,7 @@ import { AgentRegistry } from './agents/adapters'
 import { getCachedBotIdentity } from './feishu/avatarCache'
 import { FeishuBotManager } from './feishu/botManager'
 import { QrOnboardingManager } from './feishu/qrOnboarding'
+import { startReportInbox } from './feishu/reportInbox'
 import { testFeishuConnection } from './feishu/testConnection'
 import { MessagePipeline } from './pipeline'
 import { SessionStore } from './session/sessionStore'
@@ -410,7 +411,16 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   await botManager.syncAllEnabled()
   await syncStatusBar()
 
+  const stopReportInbox = process.platform === 'darwin'
+    ? await startReportInbox({ host: orca.host, botStore, sessions: sessionStore, botManager },
+      event => logs.info('scheduled-report', event)).catch(() => {
+      logs.warn('scheduled-report', 'Could not start the private report inbox')
+      return undefined
+    })
+    : undefined
+
   activeTeardown = async () => {
+    stopReportInbox?.()
     logs.info('worker', 'Worker shutting down, closing Feishu sockets...')
     try {
       agentStatusSub?.dispose()

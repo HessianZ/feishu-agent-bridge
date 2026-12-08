@@ -100,7 +100,7 @@ export async function resolveOrcaBinary(): Promise<string | null> {
   return findBinary('orca')
 }
 
-async function runOrcaJson<T>(
+export async function runOrcaJson<T>(
   orcaBin: string,
   args: string[],
   signal: AbortSignal,
