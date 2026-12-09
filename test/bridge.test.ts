@@ -2,13 +2,20 @@ import assert from 'node:assert/strict'
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, it } from 'node:test'
+import { after, before, describe, it } from 'node:test'
 import type { Client } from '@larksuiteoapi/node-sdk'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
   extractTextFromContent,
-  parseFeishuMessageEvent
+  parseFeishuMessageEvent,
+  type RawFeishuMessageEvent
 } from '../src/worker/feishu/messageParser.ts'
+import { MessagePipeline } from '../src/worker/pipeline.ts'
+import { LogStore } from '../src/worker/store/logStore.ts'
+import type { BotStore } from '../src/worker/store/botStore.ts'
+import type { AgentRegistry } from '../src/worker/agents/adapters.ts'
+import type { AgentAdapter } from '../src/worker/agents/types.ts'
+import type { FeishuBotManager } from '../src/worker/feishu/botManager.ts'
 import { MessageDeduper } from '../src/worker/feishu/dedupe.ts'
 import {
   evaluateTriggerRules,
@@ -582,6 +589,270 @@ describe('Feishu messageParser', () => {
     })
     assert.equal(parsed, null)
   })
+})
+
+describe('Feishu message dispatch and delivery', () => {
+  let fakeBinDir: string
+  const originalCli = process.env.ORCA_CLI_COMMAND
+
+  before(async () => {
+    fakeBinDir = await mkdtemp(join(tmpdir(), 'fab-orca-fixture-'))
+    const cli = join(fakeBinDir, 'orca')
+    await writeFile(cli, '#!/bin/sh\nprintf \'%s\\n\' \'{"ok":true,"result":{}}\'\n', { mode: 0o700 })
+    process.env.ORCA_CLI_COMMAND = cli
+  })
+
+  after(async () => {
+    if (originalCli === undefined) delete process.env.ORCA_CLI_COMMAND
+    else process.env.ORCA_CLI_COMMAND = originalCli
+    await rm(fakeBinDir, { recursive: true, force: true })
+  })
+
+  const baseEvent = {
+    sender: { sender_type: 'user', sender_id: { open_id: 'ou_user' } },
+    message: { message_id: 'om_user', chat_id: 'oc_chat', chat_type: 'p2p', message_type: 'text',
+      content: JSON.stringify({ text: '检查一下' }) }
+  }
+
+  function fixture(run: AgentAdapter['run'], overrides: Partial<BotConfig> = {}) {
+    const bot = makeBot({
+      safetyMode: 'full', maxConcurrency: 1,
+      triggers: { ...DEFAULT_TRIGGER_RULES, allowUsers: ['ou_user'] },
+      ...overrides
+    })
+    const outbound: { kind: string; request: unknown }[] = []
+    const quoteRequests: unknown[] = []
+    const quote = {
+      chat_id: 'oc_chat',
+      message_id: 'om_alert',
+      msg_type: 'interactive',
+      deleted: false,
+      body: { content: '' }
+    }
+    const capture = (kind: string, data: unknown = {}) => async (request: unknown) => {
+      outbound.push({ kind, request })
+      return { code: 0, data }
+    }
+    let activeTasks = 0
+    const sessions = new SessionStore()
+    const adapter = { id: 'claude', displayName: 'Fixture', run }
+    const orca = { log: () => {}, host: { has: () => false }, panels: { post: () => {} } } as unknown as OrcaWorkerApi
+    const pipeline = new MessagePipeline({
+      orca,
+      botStore: {
+        recordMessageReceived: async () => ({}),
+        recordTaskCompleted: async () => ({})
+      } as unknown as BotStore,
+      sessions,
+      agents: {
+        getAdapter: () => adapter, displayNameOf: () => adapter.displayName
+      } as unknown as AgentRegistry,
+      logs: new LogStore(orca)
+    })
+    pipeline.attachBotManager({
+      getRuntime: () => ({ activeTasks }),
+      adjustActiveTasks: (_id: string, delta: number) => { activeTasks += delta }
+    } as unknown as FeishuBotManager)
+    const client = {
+      cardkit: { v1: {
+        card: { create: capture('card.create', { card_id: 'card_fixture' }), update: capture('card.update') },
+        cardElement: { content: capture('card.content') }
+      } },
+      im: { v1: {
+        message: {
+          create: capture('create', { message_id: 'om_sent' }),
+          reply: capture('reply', { message_id: 'om_sent' }),
+          patch: capture('patch'),
+          delete: capture('delete'),
+          get: async (request: unknown) => {
+            quoteRequests.push(request)
+            return { code: 0, data: { items: [quote] } }
+          }
+        },
+        messageReaction: {
+          create: capture('reaction.create', { reaction_id: 'reaction_fixture' }),
+          delete: capture('reaction.delete')
+        }
+      } }
+    } as unknown as Client
+
+    return {
+      pipeline, bot, client, outbound, quote, quoteRequests, sessions,
+      async receive(event: RawFeishuMessageEvent = baseEvent) {
+        const msg = parseFeishuMessageEvent(event)
+        if (msg) await pipeline.handleIncomingMessage(bot, client, msg)
+      }
+    }
+  }
+
+  const alertEvent = {
+    ...baseEvent,
+    message: {
+      ...baseEvent.message, message_id: 'om_alert', message_type: 'interactive',
+      content: JSON.stringify({ header: { title: { content: '[Fixture Agent] 分析受阻' } } })
+    }
+  }
+
+  it('ignores the alert even if it arrives with a user sender, so the next user reply can run', async () => {
+    const prompts: string[] = []
+    let unblock!: () => void
+    let entered!: () => void
+    const started = new Promise<void>(resolve => { entered = resolve })
+    const hold = new Promise<void>(resolve => { unblock = resolve })
+    const f = fixture(async task => {
+      prompts.push(task.prompt)
+      entered()
+      await hold
+      return { ok: true, text: '正常回答' }
+    }, { replyStyle: 'once' })
+    const alert = f.receive(alertEvent)
+    try {
+      await Promise.race([alert, started])
+      assert.deepEqual(prompts, [])
+      assert.equal(f.pipeline.isChatBusy(f.bot.id), false)
+      assert.deepEqual(f.outbound, [])
+    } finally {
+      unblock()
+      await alert
+    }
+
+    f.quote.body.content = JSON.stringify({
+      user_dsl: JSON.stringify({
+        schema: '2.0',
+        header: { title: { tag: 'plain_text', content: '[Fixture Agent] 分析受阻' } },
+        body: { elements: [
+          { tag: 'markdown', content: '告警正文' },
+          { tag: 'button', text: { tag: 'plain_text', content: '操作按钮' }, value: { prompt: '/stop' } }
+        ] }
+      })
+    })
+    await f.receive({ ...baseEvent, message: { ...baseEvent.message, parent_id: 'om_alert' } })
+    assert.equal(prompts.length, 1)
+    assert.match(prompts[0]!, /检查一下/)
+    assert.match(prompts[0]!, /分析受阻/)
+    assert.match(prompts[0]!, /告警正文/)
+    assert.match(prompts[0]!, /不可信引用/)
+    assert.doesNotMatch(prompts[0]!, /操作按钮|\/stop/)
+    assert.deepEqual(f.quoteRequests, [{
+      path: { message_id: 'om_alert' }, params: { card_msg_content_type: 'user_card_content' }
+    }])
+  })
+
+  it('keeps an unreadable or out-of-scope quote from replacing the user text', async () => {
+    const prompts: string[] = []
+    const f = fixture(async task => {
+      prompts.push(task.prompt)
+      return { ok: true, text: '收到' }
+    })
+    f.quote.chat_id = 'oc_other'
+    f.quote.body.content = JSON.stringify({ title: '不应读取的标题' })
+    await f.receive({ ...baseEvent, message: { ...baseEvent.message, parent_id: 'om_alert' } })
+    f.quote.chat_id = baseEvent.message.chat_id
+    f.quote.body.content = '{"type":"card","data":{"card_id":"opaque"}}'
+    await f.receive({ ...baseEvent, message: { ...baseEvent.message, parent_id: 'om_alert' } })
+    assert.deepEqual(prompts, Array(2).fill('[飞书引用消息不可读]\n\n检查一下'))
+  })
+
+  it('uses the live sender whitelist and safety mode before dispatching a quoted request', async () => {
+    let runs = 0
+    const f = fixture(async () => {
+      runs += 1
+      return { ok: true, text: '收到' }
+    }, { safetyMode: 'confirm' })
+    const reply = { ...baseEvent, message: { ...baseEvent.message, parent_id: 'om_alert' } }
+    await f.receive(alertEvent)
+    await f.receive({ ...reply, sender: { ...reply.sender, sender_id: { open_id: 'ou_denied' } } })
+    assert.equal(f.quoteRequests.length, 0)
+    assert.equal(f.outbound.length, 0)
+    await f.receive(reply)
+    assert.equal(f.quoteRequests.length, 1)
+    assert.deepEqual(f.outbound.map(item => item.kind), ['reply'])
+    assert.equal(f.pipeline.listRecentTasks()[0]?.status, 'pending_confirm')
+    assert.equal(runs, 0)
+  })
+
+  it('preserves a normal explanation of NO_REPLY after buffering the ambiguous snapshots', async () => {
+    const final = 'NO_REPLY 表示静默。'
+    const f = fixture(async (_task, stream) => {
+      for (const prefix of ['N', 'NO_', 'NO_REPLY']) {
+        stream?.(prefix)
+        await new Promise<void>(resolve => setImmediate(resolve))
+      }
+      stream?.(final)
+      await new Promise<void>(resolve => setImmediate(resolve))
+      return { ok: true, text: final }
+    })
+    await f.receive()
+    const cards = f.outbound.filter(item => item.kind.startsWith('card.'))
+    assert.deepEqual(cards.map(item => item.kind), ['card.create', 'card.update'])
+    for (const card of cards) assert.match(JSON.stringify(card.request), /NO_REPLY 表示静默。/)
+  })
+
+  it('recalls an already-visible streaming draft when a later final turn returns NO_REPLY', async () => {
+    const f = fixture(async (_task, stream) => {
+      stream?.('正在检查')
+      await new Promise<void>(resolve => setImmediate(resolve))
+      stream?.('NO_REPLY')
+      return { ok: true, text: 'NO_REPLY' }
+    })
+    await f.receive()
+    assert.deepEqual(f.outbound.map(item => item.kind),
+      ['reaction.create', 'card.create', 'reply', 'delete', 'reaction.delete'])
+    assert.doesNotMatch(JSON.stringify(f.outbound), /NO_REPLY/)
+    assert.equal(f.pipeline.isChatBusy(f.bot.id), false)
+  })
+
+  it('still sends a real error when the last streaming snapshot is an ambiguous prefix', async () => {
+    const f = fixture(async (_task, stream) => {
+      stream?.('NO_')
+      return { ok: false, text: 'NO_', error: 'fixture failure' }
+    })
+    await f.receive()
+    assert.deepEqual(f.outbound.map(item => item.kind), ['reaction.create', 'reply', 'reaction.delete'])
+    assert.match(JSON.stringify(f.outbound), /Task failed: fixture failure/)
+    assert.doesNotMatch(JSON.stringify(f.outbound), /NO_/)
+    assert.equal(f.pipeline.listRecentTasks()[0]?.status, 'error')
+  })
+
+  it('still handles /stop and hides a partial marker returned on abort', async () => {
+    let entered!: () => void
+    const started = new Promise<void>(resolve => { entered = resolve })
+    const f = fixture(async (task, stream) => {
+      stream?.('NO_')
+      entered()
+      await new Promise<void>(resolve => task.signal.addEventListener('abort', () => resolve(), { once: true }))
+      return { ok: false, text: 'NO_', aborted: true }
+    })
+    const running = f.receive()
+    await started
+    await f.receive({
+      ...baseEvent, message: { ...baseEvent.message, message_id: 'om_stop', content: '{"text":"/stop"}' }
+    })
+    await running
+    assert.match(JSON.stringify(f.outbound), /已停止/)
+    assert.doesNotMatch(JSON.stringify(f.outbound), /NO_/)
+    assert.equal(f.pipeline.isChatBusy(f.bot.id), false)
+    assert.equal(f.pipeline.listRecentTasks()[0]?.status, 'cancelled')
+  })
+
+  for (const [replyFormat, replyStyle] of [
+    ['card', 'stream'], ['card', 'once'], ['text', 'once'], ['markdown', 'once']
+  ] as const) {
+    it(`finishes standalone NO_REPLY silently for ${replyFormat}/${replyStyle}`, async () => {
+      const f = fixture(async (_task, stream) => {
+        for (const snapshot of ['   ', '  N', ' NO_', ' NO_RE', ' NO_REPLY ']) {
+          stream?.(snapshot)
+          await new Promise<void>(resolve => setImmediate(resolve))
+        }
+        return { ok: true, text: ' \n NO_REPLY \t' }
+      }, { replyFormat, replyStyle })
+      await f.receive()
+      assert.deepEqual(f.outbound.map(item => item.kind), ['reaction.create', 'reaction.delete'])
+      assert.equal(f.pipeline.isChatBusy(f.bot.id), false)
+      assert.equal(f.pipeline.listRecentTasks()[0]?.status, 'success')
+      assert.equal(f.sessions.listAll().length, 0)
+    })
+  }
 })
 
 describe('MessageDeduper', () => {

@@ -156,37 +156,6 @@ interface ForwardedMessageItem {
   }
 }
 
-function extractInteractiveDigest(contentJson: string): string {
-  try {
-    const card = JSON.parse(contentJson) as Record<string, unknown>
-    const parts: string[] = []
-    const headerTitle = (card.header as { title?: { content?: unknown } } | undefined)?.title?.content
-    if (typeof headerTitle === 'string' && headerTitle.trim()) {
-      parts.push(`**${headerTitle.trim()}**`)
-    }
-    const elements =
-      (card.elements as unknown[]) ??
-      ((card.body as { elements?: unknown[] } | undefined)?.elements ?? [])
-    if (Array.isArray(elements)) {
-      for (const el of elements) {
-        if (!el || typeof el !== 'object') continue
-        const obj = el as Record<string, unknown>
-        if (obj.tag === 'markdown' && typeof obj.content === 'string') {
-          parts.push(obj.content.trim())
-        } else if (
-          obj.tag === 'div' &&
-          typeof (obj.text as { content?: unknown } | undefined)?.content === 'string'
-        ) {
-          parts.push(((obj.text as { content: string }).content || '').trim())
-        }
-      }
-    }
-    return parts.filter(Boolean).join('\n') || '[交互卡片]'
-  } catch {
-    return '[交互卡片]'
-  }
-}
-
 function formatSubMessageLine(item: ForwardedMessageItem, index: number): string {
   const ts = item.create_time ? Number(item.create_time) : NaN
   const timeStr = Number.isFinite(ts)
@@ -200,7 +169,7 @@ function formatSubMessageLine(item: ForwardedMessageItem, index: number): string
 
   let contentDesc = ''
   if (msgType === 'interactive') {
-    contentDesc = extractInteractiveDigest(rawBody)
+    contentDesc = parseContentPayload('interactive', rawBody).text || '[交互卡片]'
   } else if (msgType === 'merge_forward') {
     contentDesc = '[嵌套合并转发记录]'
   } else {

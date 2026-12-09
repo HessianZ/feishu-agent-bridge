@@ -17,13 +17,15 @@ import {
   buildConfirmCard,
   buildProactiveAlertCard,
   buildReplyCard,
+  isNoReplyPrefix,
+  NO_REPLY,
   sendCardReply,
   sendMarkdownBubbleReply,
   sendPlainTextBubbleReply,
   sendTextReply,
   StreamingCardSession
 } from './feishu/cardBuilder'
-import { fetchRecentChatContext } from './feishu/contextFetcher'
+import { fetchQuotedMessage, fetchRecentChatContext } from './feishu/contextFetcher'
 import { extractAiFollowUps, pushFeishuFollowUps } from './feishu/followUp'
 import type { ParsedFeishuMessage } from './feishu/messageParser'
 import { enrichIncomingMessage } from './feishu/multimodal'
@@ -304,8 +306,14 @@ export class MessagePipeline {
         chatId: msg.chatId,
         threadId: msg.threadId,
         currentMessageId: msg.messageId,
+        quotedMessageId: msg.parentMessageId,
         limit: bot.chatContextMessageLimit
       })
+    }
+
+    if (msg.parentMessageId) {
+      const quote = await fetchQuotedMessage(client, msg)
+      recentChatContext = [recentChatContext, quote].filter(Boolean).join('\n\n')
     }
 
     await this.dispatchPrompt({
@@ -1179,7 +1187,13 @@ export class MessagePipeline {
         ? new StreamingCardSession({
             client: params.client,
             logs: this.logs,
-            botId: params.bot.id
+            botId: params.bot.id,
+            target: {
+              chatId: params.chatId,
+              replyToMessageId: params.replyToMessageId,
+              replyInThread,
+              sessionKey: params.sessionKey
+            }
           })
         : null
 
@@ -1190,20 +1204,6 @@ export class MessagePipeline {
       execState.reaction =
         (await this.addWorkingReaction(params.bot, params.client, params.replyToMessageId)) ??
         undefined
-
-      if (streamingCard) {
-        await streamingCard.start({
-          chatId: params.chatId,
-          replyToMessageId: params.replyToMessageId,
-          replyInThread,
-          title: `${params.bot.name} · 思考与执行中…`,
-          initialBody: '正在连接 Orca 会话…',
-          footer: `${adapter.displayName} · ${params.bot.safetyMode}`,
-          voiceTranscript: params.voiceTranscript,
-          mergedCount: params.mergedCount,
-          sessionKey: params.sessionKey
-        })
-      }
 
       const existingSession = this.sessions.get(params.bot.id, params.sessionKey)
       const existingBinding =
@@ -1222,12 +1222,12 @@ export class MessagePipeline {
       const onStreamChunk = streamingCard
         ? (chunkText: string, update?: AgentStreamUpdate) => {
             if (update?.steps) latestSteps = update.steps
-            if (update?.notes) latestNotes = update.notes
+            if (update?.notes) latestNotes = update.notes.filter(note => !isNoReplyPrefix(note))
             streamingCard.pushStreamUpdate({
               title: `${params.bot.name} · 思考与执行中…`,
               text: chunkText,
               steps: update?.steps ?? latestSteps,
-              notes: update?.notes ?? latestNotes,
+              notes: latestNotes,
               waitingForInput: update?.waitingForInput,
               footer: `${adapter.displayName} · running`,
               voiceTranscript: params.voiceTranscript,
@@ -1300,10 +1300,11 @@ export class MessagePipeline {
 
       const durationMs = Date.now() - startedAt
       const finalSteps = result.steps ?? latestSteps
+      const finalNotes = result.processNotes?.filter(note => !isNoReplyPrefix(note)) ?? latestNotes
 
       // Handle manual /stop cancellation gracefully
       if (execState.stoppedByUser) {
-        const stoppedBody = result.text
+        const stoppedBody = !isNoReplyPrefix(result.text)
           ? `${result.text}\n\n---\n🛑 *任务已由 \`/stop\` 手动停止。*`
           : '🛑 任务已由 `/stop` 手动停止。'
         if (streamingCard) {
@@ -1315,7 +1316,7 @@ export class MessagePipeline {
             voiceTranscript: params.voiceTranscript,
             mergedCount: params.mergedCount,
             steps: finalSteps,
-            processNotes: result.processNotes ?? latestNotes
+            processNotes: finalNotes
           })
         } else if (replyFormat !== 'card') {
           await sendBubbleReply({
@@ -1343,6 +1344,24 @@ export class MessagePipeline {
       }
 
       const stats = await this.botStore.recordTaskCompleted(params.bot.id, result.ok, durationMs)
+
+      if (result.ok && result.text.trim() === NO_REPLY) {
+        await streamingCard?.discard()
+        await this.sessions.markContextSynced(params.bot.id, params.sessionKey)
+        this.upsertTask({
+          id: taskId,
+          botId: params.bot.id,
+          sessionKey: params.sessionKey,
+          chatType: params.chatType,
+          threadId: params.threadId,
+          agentId: params.agentId,
+          status: 'success',
+          durationMs,
+          createdAt: startedAt,
+          promptPreview: `Task (${params.prompt.length} chars) · ${adapter.displayName}`
+        })
+        return
+      }
 
       // Parse AI-generated quick replies before anything else so the tag never
       // leaks into the card/bubble or persisted conversation history.
@@ -1412,7 +1431,7 @@ export class MessagePipeline {
           voiceTranscript: params.voiceTranscript,
           mergedCount: params.mergedCount,
           steps: finalSteps,
-          processNotes: result.processNotes ?? latestNotes,
+          processNotes: finalNotes,
           images: mediaOut.uploadedImages,
           groupFollowUps
         })
@@ -1445,7 +1464,7 @@ export class MessagePipeline {
             voiceTranscript: params.voiceTranscript,
             mergedCount: params.mergedCount,
             steps: finalSteps,
-            processNotes: result.processNotes ?? latestNotes,
+            processNotes: finalNotes,
             images: mediaOut.uploadedImages,
             groupFollowUps
           })

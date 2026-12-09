@@ -654,6 +654,20 @@ export async function sendPlainTextBubbleReply(
   return lastMsgId
 }
 
+export const NO_REPLY = 'NO_REPLY'
+
+/** Orca streams cumulative assistant snapshots, including incomplete first words. */
+export function isNoReplyPrefix(text: string): boolean {
+  return NO_REPLY.startsWith(text.trim())
+}
+
+interface StreamingCardTarget {
+  chatId: string
+  replyToMessageId?: string
+  replyInThread?: boolean
+  sessionKey?: string
+}
+
 /**
  * Manages a live Feishu CardKit 2.0 streaming session (`cardkit.v1.card.create` +
  * `cardElement.content` typewriter updates + `card.update` finalization), with automatic
@@ -665,36 +679,30 @@ export class StreamingCardSession {
   private readonly botId: string
   private cardId?: string
   private messageId?: string
-  private sessionKey?: string
+  private readonly target: StreamingCardTarget
+  private started = false
   private seq = 0
   private chain: Promise<void> = Promise.resolve()
   private lastStreamAt = 0
   private closed = false
 
-  constructor(params: { client: Lark.Client; logs: LogStore; botId: string }) {
+  constructor(params: { client: Lark.Client; logs: LogStore; botId: string; target: StreamingCardTarget }) {
     this.client = params.client
     this.logs = params.logs
     this.botId = params.botId
+    this.target = params.target
   }
 
-  get sentMessageId(): string | undefined {
-    return this.messageId
-  }
-
-  async start(params: {
-    chatId: string
-    replyToMessageId?: string
-    replyInThread?: boolean
+  private async start(params: {
     title: string
     initialBody: string
     footer?: string
     voiceTranscript?: string
     mergedCount?: number
-    sessionKey?: string
   }): Promise<string | undefined> {
-    this.sessionKey = params.sessionKey
-    const stopContext = this.sessionKey
-      ? { botId: this.botId, sessionKey: this.sessionKey }
+    this.started = true
+    const stopContext = this.target.sessionKey
+      ? { botId: this.botId, sessionKey: this.target.sessionKey }
       : undefined
     const initialJson = buildReplyCard({
       title: params.title,
@@ -723,9 +731,7 @@ export class StreamingCardSession {
           data: { card_id: createdCardId }
         })
         this.messageId = await sendCardReply(this.client, {
-          chatId: params.chatId,
-          replyToMessageId: params.replyToMessageId,
-          replyInThread: params.replyInThread,
+          ...this.target,
           cardJson: refContent
         })
         return this.messageId
@@ -749,9 +755,7 @@ export class StreamingCardSession {
       stopContext
     })
     this.messageId = await sendCardReply(this.client, {
-      chatId: params.chatId,
-      replyToMessageId: params.replyToMessageId,
-      replyInThread: params.replyInThread,
+      ...this.target,
       cardJson: fallbackJson
     })
     return this.messageId
@@ -768,6 +772,12 @@ export class StreamingCardSession {
     mergedCount?: number
   }): void {
     if (this.closed) return
+    let liveContent = stripStreamingFollowUps(params.text)
+    // Hold ambiguous prefixes before any Feishu API call. A final answer can
+    // still start with the marker when it goes on to explain or quote it.
+    if (isNoReplyPrefix(liveContent)) liveContent = ''
+    if (!liveContent && !params.waitingForInput && !this.started) return
+
     const now = Date.now()
     const minInterval = this.cardId ? 260 : 850
     if (now - this.lastStreamAt < minInterval && !params.waitingForInput) {
@@ -775,7 +785,6 @@ export class StreamingCardSession {
     }
     this.lastStreamAt = now
 
-    let liveContent = stripStreamingFollowUps(params.text)
     if (!liveContent) {
       if (params.steps.length > 0) {
         const latest = params.steps[params.steps.length - 1]!
@@ -793,6 +802,10 @@ export class StreamingCardSession {
     this.chain = this.chain
       .then(async () => {
         if (this.closed) return
+        if (!this.started) {
+          await this.start({ ...params, initialBody: contentToStream })
+          return
+        }
         if (this.cardId) {
           this.seq += 1
           const currentSeq = this.seq
@@ -816,8 +829,8 @@ export class StreamingCardSession {
               mergedCount: params.mergedCount,
               steps: params.steps,
               processNotes: params.notes,
-              ...(this.sessionKey
-                ? { stopContext: { botId: this.botId, sessionKey: this.sessionKey } }
+              ...(this.target.sessionKey
+                ? { stopContext: { botId: this.botId, sessionKey: this.target.sessionKey } }
                 : {})
             })
           )
@@ -834,6 +847,10 @@ export class StreamingCardSession {
       ...options,
       streamingMode: false
     })
+
+    if (!this.started) {
+      return sendCardReply(this.client, { ...this.target, cardJson: finalJson })
+    }
 
     if (this.cardId) {
       try {
@@ -864,5 +881,20 @@ export class StreamingCardSession {
       await patchCardMessage(this.client, this.messageId, finalJson)
     }
     return this.messageId
+  }
+
+  async discard(): Promise<void> {
+    this.closed = true
+    await this.chain
+    const messageId = this.messageId
+    if (!messageId) return
+    try {
+      const res = await withFeishuRetry(() =>
+        this.client.im.v1.message.delete({ path: { message_id: messageId } })
+      )
+      if (res?.code) this.logs.warn('feishu', 'Could not recall the streaming reply', this.botId)
+    } catch {
+      this.logs.warn('feishu', 'Could not recall the streaming reply', this.botId)
+    }
   }
 }

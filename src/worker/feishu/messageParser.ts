@@ -17,6 +17,7 @@ export interface ParsedFeishuMessage {
   messageId: string
   chatId: string
   chatType: FeishuChatType
+  parentMessageId?: string
   /** Present when message belongs to a Feishu group topic / message thread (omt_...). */
   threadId?: string
   senderOpenId: string
@@ -114,6 +115,9 @@ export function parseContentPayload(
   attachments: FeishuInboundAttachment[]
   isMergeForward: boolean
 } {
+  if (messageType === 'interactive') {
+    return { text: extractInteractiveText(contentJson), attachments: [], isMergeForward: false }
+  }
   if (messageType === 'merge_forward') {
     return { text: '', attachments: [], isMergeForward: true }
   }
@@ -126,6 +130,10 @@ export function parseContentPayload(
     parsed = JSON.parse(contentJson) as Record<string, unknown>
   } catch {
     return { text: contentJson.trim(), attachments: [], isMergeForward: false }
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { text: '', attachments: [], isMergeForward: false }
   }
 
   if (messageType === 'text') {
@@ -194,18 +202,85 @@ export function parseContentPayload(
     }
   }
 
-  if (messageType === 'interactive') {
-    const title =
-      typeof (parsed.header as { title?: { content?: unknown } } | undefined)?.title?.content ===
-      'string'
-        ? ((parsed.header as { title: { content: string } }).title.content || '').trim()
-        : typeof parsed.title === 'string'
-          ? parsed.title.trim()
-          : ''
-    return { text: title ? `[卡片: ${title}]` : '[交互卡片]', attachments: [], isMergeForward: false }
-  }
-
   return { text: '', attachments: [], isMergeForward: false }
+}
+
+interface CardTextNode {
+  tag?: string
+  text?: string | CardTextNode
+  content?: string
+  elements?: unknown
+  fields?: unknown
+  columns?: unknown
+}
+
+interface CardContent {
+  title?: string
+  user_dsl?: unknown
+  header?: { title?: CardTextNode; subtitle?: CardTextNode }
+  body?: { elements?: unknown }
+  elements?: unknown
+}
+
+/** Reads visible card text from a normalized Feishu response or card DSL. */
+function extractInteractiveText(raw: string): string {
+  if (raw.length > 32_768) return ''
+  try {
+    let card = JSON.parse(raw) as CardContent | null
+    if (typeof card?.user_dsl === 'string') {
+      card = JSON.parse(card.user_dsl) as CardContent | null
+    }
+    if (!card || typeof card !== 'object' || card.user_dsl !== undefined) return ''
+
+    const parts: string[] = []
+    const add = (value: unknown) => {
+      if (typeof value === 'string' && value.trim()) parts.push(value.trim())
+    }
+    const walk = (value: unknown, depth = 0): void => {
+      if (!value || typeof value !== 'object' || depth > 8) return
+      if (Array.isArray(value)) {
+        for (const child of value) walk(child, depth + 1)
+        return
+      }
+      const node = value as CardTextNode
+      switch (node.tag) {
+        case 'markdown':
+        case 'lark_md':
+        case 'plain_text':
+          add(node.content)
+          break
+        case 'text':
+        case 'a':
+          add(node.text)
+          break
+        case 'div':
+          if (node.text && typeof node.text === 'object' && !node.text.tag) add(node.text.content)
+          else walk(node.text, depth + 1)
+          if (Array.isArray(node.fields)) {
+            for (const field of node.fields) walk(field?.text, depth + 1)
+          }
+          break
+        case 'note':
+        case 'column':
+        case 'collapsible_panel':
+          walk(node.elements, depth + 1)
+          break
+        case 'column_set':
+          walk(node.columns, depth + 1)
+          break
+      }
+    }
+
+    add(card.title)
+    for (const text of [card.header?.title, card.header?.subtitle]) {
+      if (text && !text.tag) add(text.content)
+      else walk(text)
+    }
+    walk(card.body?.elements ?? card.elements)
+    return parts.join('\n').slice(0, 8000)
+  } catch {
+    return ''
+  }
 }
 
 export function extractTextFromContent(messageType: string, contentJson: string): string {
@@ -244,6 +319,8 @@ export function parseFeishuMessageEvent(
   }
 
   const messageType = msg.message_type || 'text'
+  // A received card is notification data. User actions use the separate card callback.
+  if (messageType === 'interactive') return null
   const { text: rawText, attachments, isMergeForward } = parseContentPayload(
     messageType,
     msg.content || ''
@@ -268,6 +345,7 @@ export function parseFeishuMessageEvent(
   const threadId = msg.chat_type === 'p2p' || !rawThreadId ? undefined : rawThreadId
   const chatType: FeishuChatType =
     msg.chat_type === 'p2p' ? 'p2p' : threadId ? 'topic' : 'group'
+  const parentMessageId = msg.parent_id?.trim()
   const senderOpenId = event.sender?.sender_id?.open_id ?? ''
   const createTime = msg.create_time ? Number(msg.create_time) || Date.now() : Date.now()
 
@@ -276,6 +354,7 @@ export function parseFeishuMessageEvent(
     chatId: msg.chat_id,
     chatType,
     ...(threadId ? { threadId } : {}),
+    ...(parentMessageId ? { parentMessageId } : {}),
     senderOpenId,
     messageType,
     rawText,
