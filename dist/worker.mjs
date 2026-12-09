@@ -134330,7 +134330,8 @@ async function inspectSession(orcaBin, orcaSessionId, signal, environment = "loc
   ]);
   return {
     show: showEnv.ok ? showEnv.result ?? null : null,
-    read: readEnv.ok ? readEnv.result ?? null : null
+    read: readEnv.ok ? readEnv.result ?? null : null,
+    unknownSession: showEnv.error?.code === "agent_unknown" && readEnv.error?.code === "agent_unknown"
   };
 }
 __name(inspectSession, "inspectSession");
@@ -134470,28 +134471,50 @@ async function runViaOrcaWorkspaceSession(params) {
   let baselineLastMsg = "";
   if (activeBinding) {
     const check = await inspectSession(orcaBin, activeBinding.orcaSessionId, params.signal, envName);
+    const sessionId = activeBinding.orcaSessionId;
     const places = check.show?.places ?? [];
-    const place = places.find(
-      (p) => p.orcaSessionId && normalizeUuid(p.orcaSessionId) === activeBinding.orcaSessionId
-    ) ?? places.find(
-      (p) => p.kind === activeBinding.orcaSurface && (!params.agentId.trim() || p.agent === params.agentId.trim()) && (!p.worktreeId || !wt.id || p.worktreeId === wt.id)
+    const workspacePlaces = places.filter(
+      (p) => !p.worktreeId || !wt.id || p.worktreeId.replace(/^id:/, "") === wt.id.replace(/^id:/, "")
     );
-    if (!place || !check.read && place.kind !== "terminal") return { handledByOrca: true, resolvedAgentId: effectiveAgentId, resolvedCwd: wt.resolvedPath, result: {
-      ok: false,
-      text: "",
-      error: "Bound Orca session unavailable in this workspace. Select another session or send /new."
-    } };
-    if (place.state !== "done" || check.read?.state === "working") return {
-      handledByOrca: true,
-      resolvedAgentId: effectiveAgentId,
-      resolvedCwd: wt.resolvedPath,
-      result: { ok: false, text: "", error: "Orca session is busy or waiting for input." }
-    };
-    if (place.agent) resolvedAgentForPoll = place.agent;
-    terminalBaseline = check.read?.entries ?? [];
-    baselineUpdatedAt = place.updatedAt ?? 0;
-    baselineLastMsg = place.lastAssistantMessage?.trim() ?? "";
+    const place = workspacePlaces.find(
+      (p) => p.orcaSessionId && normalizeUuid(p.orcaSessionId) === sessionId
+    ) ?? workspacePlaces.find(
+      (p) => !p.orcaSessionId && p.kind === activeBinding.orcaSurface && (!params.agentId.trim() || p.agent === params.agentId.trim())
+    );
+    if (!place || !check.read && place.kind !== "terminal") {
+      const closedSession = Array.isArray(check.show?.places) && check.show.places.length === 0 && normalizeUuid(check.show.orcaSessionId ?? "") === sessionId && normalizeUuid(check.read?.orcaSessionId ?? "") === sessionId && check.read?.state === "done";
+      if (params.workspaceId?.trim() && wt.id && (closedSession || check.unknownSession) && !params.signal.aborted) {
+        const roster = await runOrcaJson(
+          orcaBin,
+          ["agent", "list", "--environment", envName, "--worktree", wt.selector],
+          params.signal
+        );
+        if (roster.ok && roster.result?.truncated === false && Array.isArray(roster.result.agents) && !roster.result.agents.some((a) => a.orcaSessionId && normalizeUuid(a.orcaSessionId) === sessionId)) {
+          activeBinding = void 0;
+        }
+      }
+      if (activeBinding) return {
+        handledByOrca: true,
+        resolvedAgentId: effectiveAgentId,
+        resolvedCwd: wt.resolvedPath,
+        result: { ok: false, text: "", error: "Bound Orca session unavailable in this workspace. Select another session or send /new." }
+      };
+    } else {
+      if (place.state !== "done" || ["working", "blocked", "waiting"].some((state) => state === check.read?.state)) {
+        return {
+          handledByOrca: true,
+          resolvedAgentId: effectiveAgentId,
+          resolvedCwd: wt.resolvedPath,
+          result: { ok: false, text: "", error: "Orca session is busy or waiting for input." }
+        };
+      }
+      if (place.agent) resolvedAgentForPoll = place.agent;
+      terminalBaseline = check.read?.entries ?? [];
+      baselineUpdatedAt = place.updatedAt ?? 0;
+      baselineLastMsg = place.lastAssistantMessage?.trim() ?? "";
+    }
   }
+  const launching = !activeBinding;
   if (!activeBinding) {
     const firstTurnParts = [];
     if (params.systemPrompt?.trim()) {
@@ -134638,7 +134661,7 @@ ${FEISHU_RULES}`;
     }
     const hasTranscript = read !== null;
     const userIdx = entries.findIndex((e, i) => i >= start && e.kind === "message" && e.role === "user" && (!mailSubject || e.text?.split("\n").includes(`Subject: ${mailSubject}`)));
-    if (hasTranscript && userIdx < 0 && params.existingBinding) continue;
+    if (hasTranscript && userIdx < 0 && !launching) continue;
     const later = entries.slice(userIdx >= 0 ? userIdx + 1 : start);
     const nextUser = later.findIndex((e) => e.kind === "message" && e.role === "user");
     const afterUser = nextUser < 0 ? later : later.slice(0, nextUser);
@@ -134682,7 +134705,7 @@ ${FEISHU_RULES}`;
       };
     }
     const fallbackMsg = place?.lastAssistantMessage?.trim() ?? "";
-    const hasNewFallbackMsg = fallbackMsg.length > 0 && (!params.existingBinding || (place?.updatedAt ?? 0) > baselineUpdatedAt || fallbackMsg !== baselineLastMsg);
+    const hasNewFallbackMsg = fallbackMsg.length > 0 && (launching || (place?.updatedAt ?? 0) > baselineUpdatedAt || fallbackMsg !== baselineLastMsg);
     if (isSettled && (assistantText.length > 0 || userIdx >= 0 || !hasTranscript && hasNewFallbackMsg)) {
       const finalReply = assistantText || (hasNewFallbackMsg ? fallbackMsg : "");
       if (finalReply) {
@@ -135926,7 +135949,7 @@ var SessionStore = class {
       ...existing,
       chatType: params.chatType,
       threadId: params.threadId ?? existing.threadId,
-      turns: existing.orcaSessionId === params.orcaSessionId ? existing.turns : [],
+      turns: params.preserveTurns || existing.orcaSessionId === params.orcaSessionId ? existing.turns : [],
       contextSynced: existing.orcaSessionId === params.orcaSessionId ? existing.contextSynced : false,
       orcaSessionId: params.orcaSessionId,
       orcaHandle: params.orcaHandle,
@@ -139032,7 +139055,8 @@ ${params.prompt}` : params.prompt;
                 senderOpenId: params.senderOpenId,
                 orcaSessionId: binding.orcaSessionId,
                 orcaHandle: binding.orcaHandle,
-                orcaSurface: binding.orcaSurface
+                orcaSurface: binding.orcaSurface,
+                preserveTurns: Boolean(existingBinding)
               });
               try {
                 this.orca.panels.post("bridge.sessionsUpdated", {

@@ -493,7 +493,11 @@ async function inspectSession(
   orcaSessionId: string,
   signal: AbortSignal,
   environment = 'local'
-): Promise<{ show: OrcaShowResult | null; read: OrcaReadResult | null }> {
+): Promise<{
+  show: OrcaShowResult | null
+  read: OrcaReadResult | null
+  unknownSession: boolean
+}> {
   const envName = environment.trim() || 'local'
   const fullId = orcaSessionId.startsWith('orca_session_id:')
     ? orcaSessionId
@@ -514,7 +518,8 @@ async function inspectSession(
 
   return {
     show: showEnv.ok ? (showEnv.result ?? null) : null,
-    read: readEnv.ok ? (readEnv.result ?? null) : null
+    read: readEnv.ok ? (readEnv.result ?? null) : null,
+    unknownSession: showEnv.error?.code === 'agent_unknown' && readEnv.error?.code === 'agent_unknown'
   }
 }
 
@@ -721,27 +726,62 @@ export async function runViaOrcaWorkspaceSession(params: {
   let baselineLastMsg = ''
   if (activeBinding) {
     const check = await inspectSession(orcaBin, activeBinding.orcaSessionId, params.signal, envName)
+    const sessionId = activeBinding.orcaSessionId
     const places = check.show?.places ?? []
+    const workspacePlaces = places.filter((p) =>
+      !p.worktreeId || !wt.id || p.worktreeId.replace(/^id:/, '') === wt.id.replace(/^id:/, '')
+    )
     const place =
-      places.find(
-        (p) => p.orcaSessionId && normalizeUuid(p.orcaSessionId) === activeBinding!.orcaSessionId
+      workspacePlaces.find(
+        (p) => p.orcaSessionId && normalizeUuid(p.orcaSessionId) === sessionId
       ) ??
-      places.find(
+      workspacePlaces.find(
         (p) =>
+          !p.orcaSessionId &&
           p.kind === activeBinding!.orcaSurface &&
-          (!params.agentId.trim() || p.agent === params.agentId.trim()) &&
-          (!p.worktreeId || !wt.id || p.worktreeId === wt.id)
+          (!params.agentId.trim() || p.agent === params.agentId.trim())
       )
-    if (!place || (!check.read && place.kind !== 'terminal')) return { handledByOrca: true, resolvedAgentId: effectiveAgentId, resolvedCwd: wt.resolvedPath, result: { ok: false, text: '',
-      error: 'Bound Orca session unavailable in this workspace. Select another session or send /new.' } }
-    if (place.state !== 'done' || check.read?.state === 'working') return { handledByOrca: true, resolvedAgentId: effectiveAgentId, resolvedCwd: wt.resolvedPath,
-      result: { ok: false, text: '', error: 'Orca session is busy or waiting for input.' } }
-    if (place.agent) resolvedAgentForPoll = place.agent
-    terminalBaseline = check.read?.entries ?? []
-    baselineUpdatedAt = place.updatedAt ?? 0
-    baselineLastMsg = place.lastAssistantMessage?.trim() ?? ''
+    if (!place || (!check.read && place.kind !== 'terminal')) {
+      // A closed tab can still have readable history. Only renew an explicitly scoped
+      // binding when neither the session nor the workspace lists a dispatchable place.
+      const closedSession = Array.isArray(check.show?.places) && check.show.places.length === 0 &&
+        normalizeUuid(check.show.orcaSessionId ?? '') === sessionId &&
+        normalizeUuid(check.read?.orcaSessionId ?? '') === sessionId && check.read?.state === 'done'
+      if (params.workspaceId?.trim() && wt.id && (closedSession || check.unknownSession) &&
+          !params.signal.aborted) {
+        const roster = await runOrcaJson<{ agents?: OrcaShowPlace[]; truncated?: boolean }>(
+          orcaBin,
+          ['agent', 'list', '--environment', envName, '--worktree', wt.selector],
+          params.signal
+        )
+        if (roster.ok && roster.result?.truncated === false && Array.isArray(roster.result.agents) &&
+            !roster.result.agents.some((a) => a.orcaSessionId && normalizeUuid(a.orcaSessionId) === sessionId)) {
+          activeBinding = undefined
+        }
+      }
+      if (activeBinding) return {
+        handledByOrca: true,
+        resolvedAgentId: effectiveAgentId,
+        resolvedCwd: wt.resolvedPath,
+        result: { ok: false, text: '', error: 'Bound Orca session unavailable in this workspace. Select another session or send /new.' }
+      }
+    } else {
+      if (place.state !== 'done' || ['working', 'blocked', 'waiting'].some(state => state === check.read?.state)) {
+        return {
+          handledByOrca: true,
+          resolvedAgentId: effectiveAgentId,
+          resolvedCwd: wt.resolvedPath,
+          result: { ok: false, text: '', error: 'Orca session is busy or waiting for input.' }
+        }
+      }
+      if (place.agent) resolvedAgentForPoll = place.agent
+      terminalBaseline = check.read?.entries ?? []
+      baselineUpdatedAt = place.updatedAt ?? 0
+      baselineLastMsg = place.lastAssistantMessage?.trim() ?? ''
+    }
   }
 
+  const launching = !activeBinding
   if (!activeBinding) {
     // Launch a fresh visible Chat / Agent tab inside the target Orca workspace!
     const firstTurnParts: string[] = []
@@ -910,7 +950,7 @@ export async function runViaOrcaWorkspaceSession(params: {
     const hasTranscript = read !== null
     const userIdx = entries.findIndex((e, i) => i >= start && e.kind === 'message' && e.role === 'user' &&
       (!mailSubject || e.text?.split('\n').includes(`Subject: ${mailSubject}`)))
-    if (hasTranscript && userIdx < 0 && params.existingBinding) continue
+    if (hasTranscript && userIdx < 0 && !launching) continue
     const later = entries.slice(userIdx >= 0 ? userIdx + 1 : start)
     const nextUser = later.findIndex(e => e.kind === 'message' && e.role === 'user')
     const afterUser = nextUser < 0 ? later : later.slice(0, nextUser)
@@ -975,7 +1015,7 @@ export async function runViaOrcaWorkspaceSession(params: {
     const fallbackMsg = place?.lastAssistantMessage?.trim() ?? ''
     const hasNewFallbackMsg =
       fallbackMsg.length > 0 &&
-      (!params.existingBinding ||
+      (launching ||
         (place?.updatedAt ?? 0) > baselineUpdatedAt ||
         fallbackMsg !== baselineLastMsg)
 

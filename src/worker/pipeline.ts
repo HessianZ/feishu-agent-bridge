@@ -1282,7 +1282,8 @@ export class MessagePipeline {
                 senderOpenId: params.senderOpenId,
                 orcaSessionId: binding.orcaSessionId,
                 orcaHandle: binding.orcaHandle,
-                orcaSurface: binding.orcaSurface
+                orcaSurface: binding.orcaSurface,
+                preserveTurns: Boolean(existingBinding)
               })
               try {
                 this.orca.panels.post('bridge.sessionsUpdated', {

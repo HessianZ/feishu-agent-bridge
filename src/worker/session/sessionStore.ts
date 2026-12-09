@@ -138,6 +138,7 @@ export class SessionStore {
     orcaSessionId: string
     orcaHandle: string
     orcaSurface: 'chat' | 'terminal'
+    preserveTurns?: boolean
   }): Promise<SessionRecord> {
     const key = this.mapKey(params.botId, params.sessionKey)
     const existing = this.sessions.get(key)
@@ -146,7 +147,7 @@ export class SessionStore {
           ...existing,
           chatType: params.chatType,
           threadId: params.threadId ?? existing.threadId,
-          turns: existing.orcaSessionId === params.orcaSessionId ? existing.turns : [],
+          turns: params.preserveTurns || existing.orcaSessionId === params.orcaSessionId ? existing.turns : [],
           contextSynced:
             existing.orcaSessionId === params.orcaSessionId ? existing.contextSynced : false,
           orcaSessionId: params.orcaSessionId,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
@@ -13,7 +13,7 @@ import {
 import { MessagePipeline } from '../src/worker/pipeline.ts'
 import { LogStore } from '../src/worker/store/logStore.ts'
 import type { BotStore } from '../src/worker/store/botStore.ts'
-import type { AgentRegistry } from '../src/worker/agents/adapters.ts'
+import { OrcaAgentAdapter, type AgentRegistry } from '../src/worker/agents/adapters.ts'
 import type { AgentAdapter } from '../src/worker/agents/types.ts'
 import type { FeishuBotManager } from '../src/worker/feishu/botManager.ts'
 import { MessageDeduper } from '../src/worker/feishu/dedupe.ts'
@@ -614,7 +614,7 @@ describe('Feishu message dispatch and delivery', () => {
       content: JSON.stringify({ text: '检查一下' }) }
   }
 
-  function fixture(run: AgentAdapter['run'], overrides: Partial<BotConfig> = {}) {
+  function fixture(run: AgentAdapter['run'], overrides: Partial<BotConfig> = {}, sessions = new SessionStore()) {
     const bot = makeBot({
       safetyMode: 'full', maxConcurrency: 1,
       triggers: { ...DEFAULT_TRIGGER_RULES, allowUsers: ['ou_user'] },
@@ -634,7 +634,6 @@ describe('Feishu message dispatch and delivery', () => {
       return { code: 0, data }
     }
     let activeTasks = 0
-    const sessions = new SessionStore()
     const adapter = { id: 'claude', displayName: 'Fixture', run }
     const orca = { log: () => {}, host: { has: () => false }, panels: { post: () => {} } } as unknown as OrcaWorkerApi
     const pipeline = new MessagePipeline({
@@ -659,6 +658,12 @@ describe('Feishu message dispatch and delivery', () => {
         cardElement: { content: capture('card.content') }
       } },
       im: { v1: {
+        messageResource: {
+          get: async (request: unknown) => {
+            outbound.push({ kind: 'resource.get', request })
+            return { writeFile: (file: string) => writeFile(file, 'fixture image') }
+          }
+        },
         message: {
           create: capture('create', { message_id: 'om_sent' }),
           reply: capture('reply', { message_id: 'om_sent' }),
@@ -692,6 +697,221 @@ describe('Feishu message dispatch and delivery', () => {
       content: JSON.stringify({ header: { title: { content: '[Fixture Agent] 分析受阻' } } })
     }
   }
+
+  async function orcaDispatchFixture(t: import('node:test').TestContext, mode: string) {
+    const cli = join(fakeBinDir, 'orca')
+    const original = await readFile(cli)
+    t.after(() => writeFile(cli, original))
+    const statusFile = join(fakeBinDir, 'case')
+    const deliveriesFile = join(fakeBinDir, 'deliveries')
+    const workspaceId = 'folder:fixture-workspace'
+    const oldId = 'fixture-previous'
+    const newId = 'fixture-replacement'
+    const modeTo = (value: string) => writeFile(statusFile, value)
+    await modeTo(mode)
+    await writeFile(deliveriesFile, '')
+    await writeFile(cli, `#!/usr/bin/env node
+const {readFileSync, appendFileSync} = require('node:fs')
+const {execSync} = require('node:child_process')
+const args = process.argv.slice(2)
+const [area, command, address] = args
+const option = name => args[args.indexOf(name) + 1]
+const mode = readFileSync(${JSON.stringify(statusFile)}, 'utf8')
+const deliveriesFile = ${JSON.stringify(deliveriesFile)}
+const oldId = ${JSON.stringify(oldId)}
+const newId = ${JSON.stringify(newId)}
+const workspaceId = ${JSON.stringify(workspaceId)}
+const worktree = {worktreeId: workspaceId, address: {worktree: workspaceId}, displayName: 'Fixture Workspace', path: '/tmp'}
+const place = id => ({orcaSessionId: id, worktreeId: workspaceId, kind: 'chat', agent: 'claude', state: 'done'})
+const id = address?.replace(/^orca_session_id:/, '')
+const deliveries = () => readFileSync(deliveriesFile, 'utf8').trim().split('\\n').filter(Boolean).map(JSON.parse)
+const record = value => appendFileSync(deliveriesFile, JSON.stringify(value) + '\\n')
+const ok = result => console.log(JSON.stringify({ok: true, result}))
+const error = (code, message) => console.log(JSON.stringify({ok: false, error: {code, message}}))
+if (area === 'worktree') {
+  ok({worktrees: command === 'ps' ? [worktree] : []})
+} else if (area === 'agent' && command === 'show') {
+  if (mode === 'missing' && id === oldId) error('agent_unknown', 'No such session')
+  else if (mode === 'show-error') error('runtime_unavailable', 'Show temporarily unavailable')
+  else ok({orcaSessionId: id, kind: 'chat', places: id !== oldId ? [place(id)]
+    : ['live', 'live-waiting', 'mail-unknown'].includes(mode) ? [place(id)]
+    : mode === 'foreign' ? [{...place(id), worktreeId: 'folder:other-workspace'}]
+    : []})
+} else if (area === 'agent' && command === 'read') {
+  const delivery = deliveries().findLast(item => item.id === id)
+  const entries = delivery ? [
+    {kind: 'message', role: 'user', text: delivery.prompt},
+    {kind: 'message', role: 'assistant', text: '已经归档'}
+  ] : [{kind: 'message', role: 'assistant', text: 'Old history'}]
+  if (mode === 'missing' && id === oldId) error('agent_unknown', 'No such session')
+  else if (mode === 'read-error') error('runtime_unavailable', 'Read temporarily unavailable')
+  else ok({orcaSessionId: id, kind: 'chat',
+    state: mode === 'busy' ? 'working' : mode === 'live-waiting' ? 'waiting' : 'done', entries})
+} else if (area === 'agent' && command === 'list') {
+  if (mode === 'list-error') error('runtime_unavailable', 'List temporarily unavailable')
+  else ok({agents: mode === 'listed' ? [place(oldId)] : [], truncated: mode === 'truncated'})
+} else if (area === 'agent' && command === 'launch') {
+  if (mode === 'rejected') error('agent_disabled', 'Launch rejected')
+  else {
+    record({kind: 'launch', id: newId, prompt: option('--prompt'),
+      environment: option('--environment'), workspace: option('--worktree'), model: option('--model')})
+    if (mode === 'unknown') error('runtime_unavailable', 'Launch receipt lost')
+    else ok({launch: {outcome: {sessionId: newId, kind: 'chat'}}})
+  }
+} else if (area === 'terminal' && command === 'create') {
+  execSync(option('--command'))
+  ok({terminal: {handle: 'term_fixture_relay'}})
+} else if (area === 'orchestration' && command === 'send') {
+  const target = option('--to').replace(/^orca_session_id:/, '')
+  record({kind: 'mail', id: target, prompt: readFileSync(option('--body-file'), 'utf8') +
+    '\\nSubject: ' + option('--subject')})
+  if (mode === 'mail-unknown') error('runtime_unavailable', 'Mail receipt lost')
+  else ok({})
+} else ok({})
+`)
+    const adapter = new OrcaAgentAdapter('claude', 'Fixture Claude', () => 'claude')
+    let savedSessions: unknown
+    const storeHost = {
+      host: {
+        has: () => true,
+        call: async (name: string, input: { value?: unknown }) => {
+          if (name === 'storage.get') return { value: savedSessions }
+          assert.equal(name, 'storage.set')
+          savedSessions = input.value
+          return { ok: true }
+        }
+      }
+    } as unknown as OrcaWorkerApi
+    const f = fixture(adapter.run.bind(adapter), {
+      id: `fixture-orca-dispatch-${process.pid}`, workspaceId, model: 'fixture-model',
+      systemPrompt: 'Fixture role', replyFormat: 'text', reactionEnabled: false
+    }, new SessionStore(storeHost))
+    f.quote.body.content = JSON.stringify({
+      header: { title: { content: '项目会议纪要' } },
+      body: { elements: [{ tag: 'markdown', content: '议题和结论' }] }
+    })
+    const sessionKey = makeSessionKey('p2p', 'oc_chat', 'ou_user')
+    await f.sessions.bindOrcaSession({
+      botId: f.bot.id, sessionKey, chatId: 'oc_chat', chatType: 'p2p',
+      senderOpenId: 'ou_user',
+      orcaSessionId: oldId, orcaHandle: `orca_session_id:${oldId}`, orcaSurface: 'chat'
+    })
+    await f.sessions.appendTurn({
+      botId: f.bot.id, sessionKey, chatId: 'oc_chat', chatType: 'p2p',
+      userText: 'Previous question', assistantText: 'Previous answer', maxHistoryTurns: 3
+    })
+    await f.sessions.markContextSynced(f.bot.id, sessionKey)
+    const request = (messageId = 'om_user', image = false) => f.receive({
+      ...baseEvent,
+      message: { ...baseEvent.message, message_id: messageId, parent_id: 'om_alert',
+        ...(image ? {
+          message_type: 'post',
+          content: JSON.stringify({ zh_cn: { content: [[
+            { tag: 'text', text: '保存会议记录' }, { tag: 'img', image_key: 'img_fixture' }
+          ]] } })
+        } : { content: JSON.stringify({ text: '保存会议记录' }) }) }
+    })
+    return {
+      ...f, workspaceId, oldId, newId, modeTo, request,
+      binding: () => f.sessions.get(f.bot.id, sessionKey),
+      async savedBinding() {
+        const reloaded = new SessionStore(storeHost)
+        await reloaded.load()
+        return reloaded.get(f.bot.id, sessionKey)
+      },
+      async deliveries(): Promise<Array<Record<string, string>>> {
+        return (await readFile(deliveriesFile, 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
+      }
+    }
+  }
+
+  it('renews a closed Orca binding for the original reply to a meeting card, then reuses it', async t => {
+    const f = await orcaDispatchFixture(t, 'closed')
+    await f.request()
+    const deliveries = await f.deliveries()
+    assert.equal(deliveries.length, 1, JSON.stringify(f.outbound))
+    assert.deepEqual({ ...deliveries[0], prompt: undefined }, {
+      kind: 'launch', id: f.newId, environment: 'local', workspace: f.workspaceId,
+      model: 'fixture-model', prompt: undefined
+    })
+    assert.match(deliveries[0]!.prompt!, /Fixture role[\s\S]*不可信引用[\s\S]*项目会议纪要[\s\S]*议题和结论[\s\S]*保存会议记录/)
+    assert.equal(f.binding()?.orcaSessionId, f.newId)
+    assert.equal(f.binding()?.contextSynced, true)
+    assert.equal(f.binding()?.senderOpenId, 'ou_user')
+    assert.equal((await f.savedBinding())?.orcaSessionId, f.newId)
+    assert.equal(f.binding()?.turns[0]?.content, 'Previous question')
+    assert.deepEqual(f.outbound.map(item => item.kind), ['reply'])
+    assert.match(JSON.stringify(f.outbound[0]), /om_user.*已经归档/)
+
+    await f.request('om_next')
+    const next = await f.deliveries()
+    assert.equal(next.length, 2)
+    assert.equal(next[1]?.kind, 'mail')
+    assert.equal(next[1]?.id, f.newId)
+    assert.doesNotMatch(next[1]!.prompt!, /Fixture role/)
+  })
+
+  it('carries downloaded attachments into the first dispatch after renewal', async t => {
+    const f = await orcaDispatchFixture(t, 'closed')
+    const mediaDir = join(tmpdir(), 'feishu-agent-bridge-media', f.bot.id)
+    t.after(() => rm(mediaDir, { recursive: true, force: true }))
+    await f.request('om_with_attachment', true)
+    const deliveries = await f.deliveries()
+    assert.equal(deliveries.length, 1)
+    const imagePath = deliveries[0]!.prompt!.match(/图片 1: (.*\.png)/)?.[1]
+    assert.ok(imagePath?.startsWith(mediaDir + '/'))
+    assert.equal(await readFile(imagePath!, 'utf8'), 'fixture image')
+    assert.deepEqual(f.outbound.map(item => item.kind), ['resource.get', 'reply'])
+  })
+
+  it('dispatches to a live binding without opening another session', async t => {
+    const f = await orcaDispatchFixture(t, 'live')
+    await f.request()
+    assert.deepEqual((await f.deliveries()).map(({ kind, id }) => [kind, id]), [['mail', f.oldId]])
+    assert.equal(f.binding()?.orcaSessionId, f.oldId)
+  })
+
+  for (const mode of ['busy', 'live-waiting', 'foreign', 'show-error', 'read-error', 'list-error', 'truncated', 'listed']) {
+    it(`keeps the binding and sends nothing when lookup is ${mode}`, async t => {
+      const f = await orcaDispatchFixture(t, mode)
+      await f.request()
+      assert.deepEqual(await f.deliveries(), [])
+      assert.equal(f.binding()?.orcaSessionId, f.oldId)
+    })
+  }
+
+  it('renews when Orca explicitly reports the old session missing on both lookups', async t => {
+    const f = await orcaDispatchFixture(t, 'missing')
+    await f.request()
+    assert.equal((await f.deliveries()).length, 1)
+    assert.equal(f.binding()?.orcaSessionId, f.newId)
+  })
+
+  it('keeps the old binding for a fresh user request when launch was rejected before acceptance', async t => {
+    const f = await orcaDispatchFixture(t, 'rejected')
+    await f.request()
+    assert.deepEqual(await f.deliveries(), [])
+    assert.equal(f.binding()?.orcaSessionId, f.oldId)
+    assert.match(JSON.stringify(f.outbound), /Launch rejected/)
+    await f.modeTo('closed')
+    await f.request('om_retry')
+    assert.equal((await f.deliveries()).length, 1)
+    assert.equal(f.binding()?.orcaSessionId, f.newId)
+  })
+
+  it('never retries dispatch after losing the launch receipt', async t => {
+    const f = await orcaDispatchFixture(t, 'unknown')
+    await f.request()
+    assert.deepEqual((await f.deliveries()).map(({ kind }) => kind), ['launch'])
+    assert.equal(f.binding()?.orcaSessionId, f.oldId)
+  })
+
+  it('never falls back to a fresh launch after losing a follow-up receipt', async t => {
+    const f = await orcaDispatchFixture(t, 'mail-unknown')
+    await f.request()
+    assert.deepEqual((await f.deliveries()).map(({ kind, id }) => [kind, id]), [['mail', f.oldId]])
+    assert.equal(f.binding()?.orcaSessionId, f.oldId)
+  })
 
   it('ignores the alert even if it arrives with a user sender, so the next user reply can run', async () => {
     const prompts: string[] = []
