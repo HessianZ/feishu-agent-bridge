@@ -326,16 +326,18 @@ describe('Local maintenance test', () => {
 describe('One-time report backfill', () => {
   const settings = {
     botId: 'bot-1', appId: 'cli_0000000000000001', chatId: 'oc_fixture_group', domain: 'feishu',
-    timezone: 'Asia/Shanghai', mode: 'send'
+    timezone: 'Asia/Shanghai', mode: 'send', automationId: 'fixture-daily', scheduledTime: '19:15'
   } as const
   const markdown = '\n# Synthetic report\r\n\r\n- Exact **Markdown**  \r\n\r\n'
 
   for (const [status, create] of [
     ['sent', async () => ({ code: 0, data: { message_id: 'om_fixture_backfill' } })],
+    ['duplicate', async () => ({ code: 0, data: { message_id: 'om_fixture_backfill' } })],
     ['rejected', async () => ({ code: 230001 })],
     ['delivery_unknown', async () => { throw new Error('lost response') }]
   ] as const) {
-    it(`rejects unauthorized inputs, then records ${status} once in its own ledger`, async t => {
+    it(`rejects unauthorized inputs, then records ${status} in the shared daily ledger`, async t => {
+      t.mock.method(Date, 'now', () => Date.UTC(2026, 11, 10, 12))
       const root = await realpath(await mkdtemp(join(tmpdir(), 'fab-backfill-')))
       t.after(() => rm(root, { recursive: true, force: true }))
       const paths = {
@@ -356,26 +358,43 @@ describe('One-time report backfill', () => {
       await writeFile(draft, markdown, { mode: 0o600 })
       const auth = join(root, backfillAuthorizationName)
       const { sha256 } = await readBackfillDraft(paths)
-      const authorize = (expiresAt: number) => write(auth, { sha256, expiresAt })
+      const authorization = { date: '2026-12-10', sha256, automationId: settings.automationId,
+        botId: settings.botId, appId: settings.appId, chatId: settings.chatId, domain: settings.domain }
+      const authorize = (expiresAt: number, date = authorization.date) =>
+        write(auth, { ...authorization, expiresAt, date })
       const sessions = new SessionStore()
       const bot = makeBot({ appId: settings.appId })
       const requests: unknown[] = []
+      const ledger = new Map<string, unknown>()
+      const host = {
+        async call(name: string, args: { key: string; value?: unknown }) {
+          if (name === 'storage.get') return { value: ledger.get(args.key) ?? null }
+          assert.equal(name, 'storage.set')
+          ledger.set(args.key, args.value)
+          return { ok: true }
+        }
+      } as OrcaWorkerApi['host']
+      let response = create as () => Promise<unknown>
       const deps = {
+        host,
+        loadPolicies: async () => ({ [settings.automationId]: settings }),
         botStore: { getConfig: () => bot },
         sessions,
         botManager: { getClient: () => ({
           appId: settings.appId, domain: 'https://open.feishu.cn',
           im: { v1: { message: { create: async (request: unknown) => {
             requests.push(request)
-            assert.equal(((await readPrivateJson(receipt, paths.uid)).value as { status: string }).status,
-              'delivery_unknown')
-            await assert.rejects(readPrivateJson(auth, paths.uid), { code: 'ENOENT' })
-            return create()
+            assert.deepEqual([...ledger.values()], [{ status: 'pending', period: '2026-12-10' }])
+            return response()
           } } } }
         }) as Client }
       }
-      const run = (target: Parameters<typeof runReportBackfill>[1] = settings) =>
-        runReportBackfill(paths, target, deps, new AbortController().signal)
+      const send = createScheduledReportSender(deps)
+      const run = (target: Parameters<typeof runReportBackfill>[1] = settings, since = 0) =>
+        runReportBackfill(paths, target, send.sendBackfill, new AbortController().signal, since)
+      const scheduled = { automationId: settings.automationId, host: 'local' as const,
+        scheduledFor: Date.UTC(2026, 11, 10, 11, 15) }
+      await write(join(paths.inbox, 'backfill-2026-12-08.json'), 'old-request')
       assert.equal(await run(), undefined)
       await write(action, { markdown, chatId: settings.chatId })
       await assert.rejects(run(), { code: 'ENOENT' })
@@ -383,38 +402,55 @@ describe('One-time report backfill', () => {
       await assert.rejects(run(), /invalid_backfill_authorization/)
       await authorize(Date.now() + 60_000)
       assert.equal(await run(), 'authorization_mismatch')
+      await authorize(Date.now() + 60_000, '2026-12-08')
+      await assert.rejects(run(), /invalid_backfill_authorization/)
+      await authorize(Date.now() + 60_000)
       const { proof } = await readAuthorizedBackfill(paths, settings)
       await write(action, proof)
       await writeFile(draft, 'Different unsigned body')
       await assert.rejects(run(), /backfill_digest_mismatch/)
       await writeFile(draft, markdown)
       assert.equal(await run({ ...settings, mode: 'dry_run' }), 'backfill_disabled')
-      assert.equal(await run({ ...settings, chatId: 'oc_other_group' }), 'authorization_mismatch')
+      await assert.rejects(run({ ...settings, chatId: 'oc_other_group' }), /invalid_backfill_authorization/)
+      assert.equal(await run(settings, 9e15), 'stale_backfill_trigger')
       assert.equal(await run(), 'target_unavailable')
       assert.equal(requests.length, 0)
-      await assert.rejects(readPrivateJson(receipt, paths.uid), { code: 'ENOENT' })
+      await write(action, proof)
       await sessions.bindOrcaSession({
         botId: settings.botId, sessionKey: makeSessionKey('group', settings.chatId, ''),
         chatId: settings.chatId, chatType: 'group', orcaSessionId: 'fixture-session',
         orcaHandle: 'fixture-handle', orcaSurface: 'chat'
       })
+      if (status === 'duplicate') assert.equal((await send(scheduled, { markdown: markdown.trim() })).status, 'sent')
       assert.equal(await run(), status)
       const saved = (await readPrivateJson(receipt, paths.uid)).value as Record<string, unknown>
-      assert.equal(saved.date, '2026-12-08')
+      assert.equal(saved.date, '2026-12-10')
       assert.equal(saved.status, status)
       assert.equal(saved.sha256, sha256)
-      assert.equal(saved.message_id, status === 'sent' ? 'om_fixture_backfill' : undefined)
+      assert.equal(saved.message_id, status === 'sent' || status === 'duplicate' ? 'om_fixture_backfill' : undefined)
       if (status === 'rejected') assert.equal(saved.feishuCode, 230001)
       assert.deepEqual(requests, [{
         params: { receive_id_type: 'chat_id' },
         data: { receive_id: settings.chatId, msg_type: 'post', uuid: saved.uuid,
-          content: JSON.stringify({ zh_cn: { content: [[{ tag: 'md', text: markdown }]] } }) }
+          content: JSON.stringify({ zh_cn: { content: [[{ tag: 'md', text:
+            status === 'duplicate' ? markdown.trim() : markdown }]] } }) }
       }])
+      assert.equal((await send(scheduled, { markdown })).status, status === 'sent' ? 'duplicate' : status)
       await authorize(Date.now() + 60_000)
       await write(action, (await readAuthorizedBackfill(paths, settings)).proof)
-      assert.equal(await run(), 'already_consumed')
-      assert.equal(requests.length, 1)
-      assert.deepEqual((await readPrivateJson(receipt, paths.uid)).value, saved)
+      if (status === 'rejected') {
+        response = async () => ({ code: 0, data: { message_id: 'om_retry' } })
+        assert.equal(await run(), 'sent')
+        assert.equal(requests.length, 2)
+        assert.deepEqual(requests[0], requests[1])
+        assert.equal((await send(scheduled, { markdown })).status, 'duplicate')
+      } else {
+        assert.equal(await run(), 'already_consumed')
+        assert.equal(requests.length, 1)
+        assert.deepEqual((await readPrivateJson(receipt, paths.uid)).value, saved)
+      }
+      assert.equal((await readPrivateJson(join(paths.inbox, 'backfill-2026-12-08.json'), paths.uid)).value,
+        'old-request')
       assert.deepEqual((await readPrivateJson(trialReceipt, paths.uid)).value, { status: 'sent', message_id: 'om_mock_trial' })
       assert.deepEqual((await readPrivateJson(scheduledReceipt, paths.uid)).value, { status: 'unverified_run' })
     })
@@ -454,7 +490,7 @@ describe('Private report inbox', () => {
   })
 
   it('checks the configured report time against the planned occurrence, including delayed dispatch', () => {
-    const scheduledFor = Date.UTC(2024, 2, 1, 14, 15)
+    const scheduledFor = Date.UTC(2024, 2, 1, 11, 15)
     for (const delay of [0, 24 * 60_000]) {
       const startedAt = scheduledFor + delay
       const mtime = startedAt + 10_000
@@ -466,12 +502,12 @@ describe('Private report inbox', () => {
       const select = (row: typeof planned, time?: string) =>
         selectReportRun([row], approved, false, { ...report, mtime }, 'Asia/Shanghai', capturedAt, time)
 
-      assert.equal(select(planned, '22:15'), planned)
+      assert.equal(select(planned, '19:15'), planned)
       assert.equal(select(planned), undefined)
       assert.equal(select(planned, '22:00'), undefined)
-      assert.equal(select({ ...planned, scheduledFor: scheduledFor - 60_000 }, '22:15'), undefined)
-      assert.equal(select({ ...planned, automationId: 'other-automation' }, '22:15'), undefined)
-      assert.equal(select({ ...planned, trigger: 'manual' }, '22:15'), undefined)
+      assert.equal(select({ ...planned, scheduledFor: scheduledFor - 60_000 }, '19:15'), undefined)
+      assert.equal(select({ ...planned, automationId: 'other-automation' }, '19:15'), undefined)
+      assert.equal(select({ ...planned, trigger: 'manual' }, '19:15'), undefined)
     }
   })
 

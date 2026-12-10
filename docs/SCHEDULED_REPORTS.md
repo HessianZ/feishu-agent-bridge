@@ -51,32 +51,34 @@ With explicit authorization from the local owner, create a private `0600` file n
 
 Run the installed publisher with `maintenance-test` as its sole argument. Run it with `maintenance-receipt` to read the independent receipt. The worker consumes the authorization and reserves the job before sending one text message. A receipt remains reserved after a rejection, timeout, or restart. Use read-only verification for an uncertain result.
 
-## One-time backfill for 2026-12-08
+## One-time backfill for 2026-12-10
 
-This entry delivers only the approved Beijing-date report for 2026-12-08. It uses the existing configured bot and group in `send` mode and the native Markdown post API. Leave the daily automation and maintenance test alone.
-
-Only the owner or authorized Pony operator should run these commands after checking the complete approved source file. The working directory for these files is the owner's existing private report directory. Replace the path in the first command with the absolute path to the approved Markdown. Confirm that the backfill draft, authorization and receipt paths are vacant before preparing a new job.
+The authorized Pony operator can deliver the approved group Markdown on December 10 in Asia/Shanghai. Prepare the official redacted version from `01-Daily/2026-12-10.md` and confirm the target matches the existing Pony binding before arming the job. The digest covers the exact bytes of the private copy, including line endings. Use a new draft and authorization.
 
 ```sh
 root="$HOME/.feishu-agent-bridge/scheduled-report"
 publisher="$HOME/.feishu-agent-bridge/scheduled-report-release/dist/publish-report.mjs"
 umask 077
-install -m 600 "/private/path/approved.md" "$root/backfill-2026-12-08.md"
-sha="$(node "$publisher" backfill-2026-12-08-digest)"
+install -m 600 "/absolute/path/to/approved-group-report.md" "$root/backfill-2026-12-10.md"
+sha="$(node "$publisher" backfill-2026-12-10-digest)" || exit 1
 expires="$(node -p 'Date.now() + 5 * 60_000')"
-auth="$(mktemp "$root/.backfill-authorization.XXXXXX")"
-jq -n --arg sha "$sha" --argjson expires "$expires" \
-  '{sha256:$sha,expiresAt:$expires}' > "$auth"
-mv -n "$auth" "$root/backfill-2026-12-08-authorization.json"
+auth="$(mktemp "$root/.backfill-authorization.XXXXXX")" || exit 1
+jq -e --arg sha "$sha" --argjson expires "$expires" \
+  'select(.mode == "send" and .timezone == "Asia/Shanghai" and .scheduledTime == "19:15")
+   | {automationId,botId,appId,domain,chatId,date:"2026-12-10",sha256:$sha,expiresAt:$expires}' \
+  "$root/settings.json" > "$auth" && mv -n "$auth" "$root/backfill-2026-12-10-authorization.json"
 ```
 
-The digest command reads the private draft without queuing a send. The authorization is valid for up to 15 minutes. When ready to send, run the following. The trigger binds the authorization to both the exact Markdown bytes and the current settings.
+When the installed worker is watching, explicitly queue the single job and read its result.
 
 ```sh
-node "$publisher" backfill-2026-12-08
+node "$publisher" backfill-2026-12-10
+node "$publisher" backfill-2026-12-10-receipt
 ```
 
-Read the result with `node "$publisher" backfill-2026-12-08-receipt`. `sent` includes Feishu's `message_id`; `rejected` includes the Feishu error code. The separate receipt reserves the job before the SDK request and blocks further attempts, including after a restart. For `delivery_unknown`, check the destination group read-only and preserve the receipt. The older failed-run receipt, formal-report ledger and consumed maintenance-test receipt are independent. Keep the draft and receipts private.
+The authorization expires within 15 minutes. The worker checks the date, Markdown digest, automation ID and destination against the current settings. Pending trigger files from before watcher startup are ignored. To recover a stale trigger, check the receipt and move only `inbox/backfill-2026-12-10.json` out of the inbox before an authorized requeue.
+
+Scheduled and one-time delivery share the automation's daily ledger and Feishu UUID. `sent` or `duplicate` records the Feishu message ID. After an explicit API `rejected` receipt, the operator can retry the same command while the authorization is valid. A pending ledger or `delivery_unknown` calls for a read-only destination check and preservation of the receipt. Let authorization expire or remove its date-specific file to disarm it. Keep the Markdown and receipts private.
 
 ## Install and roll back
 

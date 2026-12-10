@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import {
-  backfillDate, backfillName, checkReportPaths, encodeReport, maintenanceTestName, missingFile,
+  backfillDate, backfillName, canRetryBackfill, checkReportPaths, encodeReport, maintenanceTestName, missingFile,
   readAuthorizedBackfill, readBackfillDraft, readMaintenanceAuthorization, readPrivateJson, REPORT_LIMIT,
   reportName, reportPaths, writePrivateAtomic
 } from './reportFiles'
@@ -20,13 +20,13 @@ async function main() {
   }
   if (process.argv.length === 3 && command === `backfill-${backfillDate}`) {
     try {
-      await readPrivateJson(join(paths.receipts, backfillName), paths.uid)
-      throw new Error('backfill_already_consumed')
+      const receipt = await readPrivateJson(join(paths.receipts, backfillName), paths.uid)
+      if (!canRetryBackfill(receipt.value)) throw new Error('backfill_already_consumed')
     } catch (error) {
       if (!missingFile(error)) throw error
     }
     const { value } = await readPrivateJson(paths.config, paths.uid)
-    const settings = value as { mode?: string; timezone?: string } | null
+    const settings = value as (Parameters<typeof readAuthorizedBackfill>[1] & { mode?: string; timezone?: string }) | null
     if (settings?.mode !== 'send' || settings.timezone !== 'Asia/Shanghai') throw new Error('backfill_disabled')
     const { proof } = await readAuthorizedBackfill(paths, settings)
     await writePrivateAtomic(paths.inbox, backfillName, JSON.stringify(proof), false)

@@ -24647,7 +24647,7 @@ var require_websocket = __commonJS({
     var net = __require("net");
     var querystring = __require("querystring");
     var tls = __require("tls");
-    var { randomBytes, createHash: createHash5 } = __require("crypto");
+    var { randomBytes, createHash: createHash4 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate = require_permessage_deflate();
@@ -25347,7 +25347,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash5("sha1").update(key + GUID).digest("base64");
+        const digest = createHash4("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -25758,7 +25758,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter = __require("events");
     var http = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash5 } = __require("crypto");
+    var { createHash: createHash4 } = __require("crypto");
     var extension = require_extension();
     var PerMessageDeflate = require_permessage_deflate();
     var subprotocol = require_subprotocol();
@@ -26071,7 +26071,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash5("sha1").update(key + GUID).digest("base64");
+        const digest = createHash4("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -136780,7 +136780,7 @@ function readLedger(raw) {
 __name(readLedger, "readLedger");
 function createScheduledReportSender(deps) {
   const active = /* @__PURE__ */ new Set();
-  return async (run, input) => {
+  async function sendScheduled(run, input) {
     const now = Date.now();
     if (run?.host !== "local" || !run.automationId || !Number.isSafeInteger(run.scheduledFor) || run.scheduledFor <= 0 || run.scheduledFor > now) return { status: "forbidden" };
     const payload = object(input);
@@ -136799,14 +136799,25 @@ function createScheduledReportSender(deps) {
     }
     const period = policy && reportPeriod(run.scheduledFor, policy.timezone);
     if (!policy || !period) return { status: "forbidden" };
+    return deliver({ automationId: run.automationId, period }, policy, content);
+  }
+  __name(sendScheduled, "sendScheduled");
+  async function sendBackfill(target, markdown, stillAuthorized) {
+    if (target.mode !== "send") return { status: "forbidden" };
+    const content = buildMarkdownPost(markdown);
+    if (Buffer.byteLength(content) > 24e3) return { status: "invalid_input" };
+    return deliver(target, target, content, stillAuthorized);
+  }
+  __name(sendBackfill, "sendBackfill");
+  async function deliver({ automationId, period }, policy, content, stillAuthorized) {
     const { botId, appId, domain, chatId } = policy;
     const boundClient = /* @__PURE__ */ __name(() => getBoundGroupClient(deps, policy), "boundClient");
     if (!boundClient()) return { status: "target_unavailable" };
     if (policy.mode === "dry_run") return { status: "dry_run", period, botId, appId, chatId };
-    const uuid = createHash("sha256").update(`fab:daily:v1:${run.automationId}:${period}`).digest("hex").slice(0, 36);
-    if (active.has(run.automationId)) return { status: "in_progress", uuid };
-    active.add(run.automationId);
-    const ledgerKey = `fab:scheduled-report-ledger:v1:${createHash("sha256").update(run.automationId).digest("hex")}`;
+    const uuid = createHash("sha256").update(`fab:daily:v1:${automationId}:${period}`).digest("hex").slice(0, 36);
+    if (active.has(automationId)) return { status: "in_progress", uuid };
+    active.add(automationId);
+    const ledgerKey = `fab:scheduled-report-ledger:v1:${createHash("sha256").update(automationId).digest("hex")}`;
     const save = /* @__PURE__ */ __name((value) => callHostWithRetry(() => deps.host.call("storage.set", { key: ledgerKey, value })), "save");
     try {
       const { value } = await callHostWithRetry(() => deps.host.call("storage.get", { key: ledgerKey }));
@@ -136815,14 +136826,14 @@ function createScheduledReportSender(deps) {
       if (prior && prior.period > period) return { status: "older_period", uuid };
       if (prior?.period === period) {
         if (prior.status === "sent") return { status: "duplicate", uuid, message_id: prior.message_id };
-        if (prior.status === "rejected") {
-          return { status: "rejected", uuid, feishuCode: prior.feishuCode };
-        }
-        return { status: "delivery_unknown", uuid };
+        if (prior.status === "pending") return { status: "delivery_unknown", uuid };
+        if (!stillAuthorized) return { status: "rejected", uuid, feishuCode: prior.feishuCode };
       }
+      if (stillAuthorized && !await stillAuthorized()) return { status: "forbidden" };
       await save({ period, status: "pending" });
+      if (stillAuthorized && !await stillAuthorized()) return { status: "delivery_unknown", uuid };
       const client = boundClient();
-      if (!client) return { status: "target_unavailable" };
+      if (!client) return stillAuthorized ? { status: "delivery_unknown", uuid } : { status: "target_unavailable" };
       const result = await sendScheduledMarkdownPost(client, { chatId, content, uuid });
       if (result.status === "delivery_unknown") return { ...result, uuid };
       const receiptSaved = await save({ period, ...result }).then(() => true, () => false);
@@ -136830,9 +136841,11 @@ function createScheduledReportSender(deps) {
     } catch {
       return { status: "storage_unavailable" };
     } finally {
-      active.delete(run.automationId);
+      active.delete(automationId);
     }
-  };
+  }
+  __name(deliver, "deliver");
+  return Object.assign(sendScheduled, { sendBackfill });
 }
 __name(createScheduledReportSender, "createScheduledReportSender");
 
@@ -136849,7 +136862,7 @@ var FILE_LIMIT = REPORT_LIMIT * 6 + 256;
 var reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/;
 var maintenanceTestName = "maintenance-test.json";
 var maintenanceAuthorizationName = "maintenance-test-authorization.json";
-var backfillDate = "2026-12-08";
+var backfillDate = "2026-12-10";
 var backfillName = `backfill-${backfillDate}.json`;
 var backfillDraftName = `backfill-${backfillDate}.md`;
 var backfillAuthorizationName = `backfill-${backfillDate}-authorization.json`;
@@ -136932,14 +136945,22 @@ async function readAuthorizedBackfill(paths, settings) {
   const file = join2(paths.root, backfillAuthorizationName);
   const { value } = await readPrivateJson(file, paths.uid);
   const a = value;
-  const remaining = (a?.expiresAt ?? 0) - Date.now();
-  if (!a || Object.keys(a).length !== 2 || typeof a.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.expiresAt) || remaining <= 0 || remaining > 15 * 6e4) throw new Error("invalid_backfill_authorization");
+  const now = Date.now();
+  const remaining = (a?.expiresAt ?? 0) - now;
+  if (!a || Object.keys(a).length !== 8 || a.date !== backfillDate || reportDate(now, "Asia/Shanghai") !== a.date || typeof a.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.expiresAt) || remaining <= 0 || remaining > 15 * 6e4 || a.automationId !== settings.automationId || a.botId !== settings.botId || a.appId !== settings.appId || a.domain !== settings.domain || a.chatId !== settings.chatId) {
+    throw new Error("invalid_backfill_authorization");
+  }
   const draft = await readBackfillDraft(paths);
   if (draft.sha256 !== a.sha256) throw new Error("backfill_digest_mismatch");
-  const proof = createHash2("sha256").update(JSON.stringify([a.sha256, a.expiresAt, settings])).digest("hex");
+  const proof = createHash2("sha256").update(JSON.stringify([a.date, a.sha256, a.expiresAt, settings])).digest("hex");
   return { ...draft, file, expiresAt: a.expiresAt, proof };
 }
 __name(readAuthorizedBackfill, "readAuthorizedBackfill");
+function canRetryBackfill(receipt) {
+  const status = receipt?.status;
+  return status === "rejected" || status === "not_attempted" || status === "target_unavailable" || status === "storage_unavailable" || status === "in_progress";
+}
+__name(canRetryBackfill, "canRetryBackfill");
 async function readMaintenanceAuthorization(paths) {
   const file = join2(paths.root, maintenanceAuthorizationName);
   const { value } = await readPrivateJson(file, paths.uid);
@@ -137095,51 +137116,51 @@ async function runMaintenanceTest(paths, target, deps, stop) {
 __name(runMaintenanceTest, "runMaintenanceTest");
 
 // src/worker/feishu/reportBackfill.ts
-import { createHash as createHash4 } from "node:crypto";
 import { unlink as unlink3 } from "node:fs/promises";
 import { join as join4 } from "node:path";
-async function runReportBackfill(paths, settings, deps, stop) {
+async function runReportBackfill(paths, settings, send, stop, watchingSince) {
   const trigger = join4(paths.inbox, backfillName);
   const receipt = join4(paths.receipts, backfillName);
   let request;
   try {
-    request = (await readPrivateJson(trigger, paths.uid)).value;
+    request = await readPrivateJson(trigger, paths.uid);
   } catch (error) {
     if (missingFile(error)) return;
     throw error;
   }
+  if (request.mtime < watchingSince) return "stale_backfill_trigger";
   try {
-    await readPrivateJson(receipt, paths.uid);
-    await unlink3(trigger);
-    return "already_consumed";
+    if (!canRetryBackfill((await readPrivateJson(receipt, paths.uid)).value)) {
+      await unlink3(trigger);
+      return "already_consumed";
+    }
   } catch (error) {
     if (!missingFile(error)) throw error;
   }
   if (settings.mode !== "send" || settings.timezone !== "Asia/Shanghai") return "backfill_disabled";
   const a = await readAuthorizedBackfill(paths, settings);
-  if (request !== a.proof) return "authorization_mismatch";
-  const content = buildMarkdownPost(a.markdown);
-  if (Buffer.byteLength(content) > 24e3) return "invalid_backfill_markdown";
-  if (!getBoundGroupClient(deps, settings)) return "target_unavailable";
-  if (stop.aborted || a.expiresAt <= Date.now()) return;
-  const uuid = createHash4("sha256").update(`fab:report-backfill:v1:${backfillDate}:${settings.appId}:${settings.chatId}`).digest("hex").slice(0, 36);
-  const save = /* @__PURE__ */ __name((details, replace = true) => writePrivateAtomic(
-    paths.receipts,
-    backfillName,
-    JSON.stringify({ date: backfillDate, sha256: a.sha256, uuid, at: (/* @__PURE__ */ new Date()).toISOString(), ...details }),
-    replace
-  ), "save");
-  await save({ status: "delivery_unknown" }, false);
-  await unlink3(a.file);
+  if (request.value !== a.proof) return "authorization_mismatch";
+  const stillAuthorized = /* @__PURE__ */ __name(async () => {
+    if (stop.aborted || a.expiresAt <= Date.now()) return false;
+    const latest = await readPrivateJson(paths.config, paths.uid);
+    if (JSON.stringify(latest.value) !== JSON.stringify(settings)) return false;
+    return (await readAuthorizedBackfill(paths, settings)).proof === a.proof && !stop.aborted;
+  }, "stillAuthorized");
+  const result = await send({ ...settings, mode: "send", period: backfillDate }, a.markdown, stillAuthorized);
+  await writePrivateAtomic(paths.receipts, backfillName, JSON.stringify({
+    ...result,
+    status: result.status === "forbidden" ? "not_attempted" : result.status,
+    date: backfillDate,
+    sha256: a.sha256,
+    automationId: settings.automationId,
+    botId: settings.botId,
+    appId: settings.appId,
+    domain: settings.domain,
+    chatId: settings.chatId,
+    at: (/* @__PURE__ */ new Date()).toISOString()
+  }), true);
   await unlink3(trigger);
-  const latest = await readPrivateJson(paths.config, paths.uid);
-  const client = getBoundGroupClient(deps, settings);
-  if (stop.aborted || !client || a.expiresAt <= Date.now() || JSON.stringify(latest.value) !== JSON.stringify(settings)) {
-    await save({ status: "not_attempted" });
-    return "not_attempted";
-  }
-  const result = await sendScheduledMarkdownPost(client, { chatId: settings.chatId, content, uuid });
-  await save(result);
+  if (!canRetryBackfill(result) && result.status !== "forbidden") await unlink3(a.file);
   return result.status;
 }
 __name(runReportBackfill, "runReportBackfill");
@@ -137223,6 +137244,7 @@ async function startReportInbox(deps, log) {
     }, delay2);
   }
   __name(schedule, "schedule");
+  const watchingSince = Date.now();
   const watcher = watch(paths.inbox, () => schedule(250));
   const stop = /* @__PURE__ */ __name(() => {
     controller.abort();
@@ -137248,7 +137270,7 @@ async function startReportInbox(deps, log) {
         log("maintenance_test:unavailable");
       }
       try {
-        const result = await runReportBackfill(paths, config, deps, controller.signal);
+        const result = await runReportBackfill(paths, config, send.sendBackfill, controller.signal, watchingSince);
         if (result) log(`report_backfill:${result}`);
       } catch {
         log("report_backfill:unavailable");

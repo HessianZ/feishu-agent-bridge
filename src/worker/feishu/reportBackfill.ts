@@ -1,61 +1,54 @@
-import { createHash } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { buildMarkdownPost, sendScheduledMarkdownPost } from './cardBuilder'
 import {
-  backfillDate, backfillName, missingFile, readAuthorizedBackfill, readPrivateJson,
+  backfillDate, backfillName, canRetryBackfill, missingFile, readAuthorizedBackfill, readPrivateJson,
   type ReportPaths, writePrivateAtomic
 } from './reportFiles'
-import { getBoundGroupClient } from './scheduledReport'
+import type { createScheduledReportSender } from './scheduledReport'
 
-type Settings = Parameters<typeof getBoundGroupClient>[1] & { mode: string; timezone: string }
+type Send = ReturnType<typeof createScheduledReportSender>['sendBackfill']
+type Settings = Omit<Parameters<Send>[0], 'period' | 'mode'> & { mode: string }
 
 export async function runReportBackfill(
-  paths: ReportPaths, settings: Settings, deps: Parameters<typeof getBoundGroupClient>[0], stop: AbortSignal
+  paths: ReportPaths, settings: Settings, send: Send, stop: AbortSignal, watchingSince: number
 ) {
   const trigger = join(paths.inbox, backfillName)
   const receipt = join(paths.receipts, backfillName)
-  let request: unknown
+  let request
   try {
-    request = (await readPrivateJson(trigger, paths.uid)).value
+    request = await readPrivateJson(trigger, paths.uid)
   } catch (error) {
     if (missingFile(error)) return
     throw error
   }
+  // Only an explicit command issued after the watcher started may queue a backfill.
+  if (request.mtime < watchingSince) return 'stale_backfill_trigger'
   try {
-    await readPrivateJson(receipt, paths.uid)
-    await unlink(trigger)
-    return 'already_consumed'
+    if (!canRetryBackfill((await readPrivateJson(receipt, paths.uid)).value)) {
+      await unlink(trigger)
+      return 'already_consumed'
+    }
   } catch (error) {
     if (!missingFile(error)) throw error
   }
   if (settings.mode !== 'send' || settings.timezone !== 'Asia/Shanghai') return 'backfill_disabled'
   const a = await readAuthorizedBackfill(paths, settings)
-  if (request !== a.proof) return 'authorization_mismatch'
-  const content = buildMarkdownPost(a.markdown)
-  if (Buffer.byteLength(content) > 24_000) return 'invalid_backfill_markdown'
-  if (!getBoundGroupClient(deps, settings)) return 'target_unavailable'
-  if (stop.aborted || a.expiresAt <= Date.now()) return
+  if (request.value !== a.proof) return 'authorization_mismatch'
 
-  const uuid = createHash('sha256').update(`fab:report-backfill:v1:${backfillDate}:${settings.appId}:${settings.chatId}`)
-    .digest('hex').slice(0, 36)
-  const save = (details: object, replace = true) => writePrivateAtomic(
-    paths.receipts, backfillName,
-    JSON.stringify({ date: backfillDate, sha256: a.sha256, uuid, at: new Date().toISOString(), ...details }),
-    replace
-  )
-  // Reserve the one job before consuming its authorization and attempting any SDK call.
-  await save({ status: 'delivery_unknown' }, false)
-  await unlink(a.file)
-  await unlink(trigger)
-  const latest = await readPrivateJson(paths.config, paths.uid)
-  const client = getBoundGroupClient(deps, settings)
-  if (stop.aborted || !client || a.expiresAt <= Date.now() ||
-      JSON.stringify(latest.value) !== JSON.stringify(settings)) {
-    await save({ status: 'not_attempted' })
-    return 'not_attempted'
+  const stillAuthorized = async () => {
+    if (stop.aborted || a.expiresAt <= Date.now()) return false
+    const latest = await readPrivateJson(paths.config, paths.uid)
+    if (JSON.stringify(latest.value) !== JSON.stringify(settings)) return false
+    return (await readAuthorizedBackfill(paths, settings)).proof === a.proof && !stop.aborted
   }
-  const result = await sendScheduledMarkdownPost(client, { chatId: settings.chatId, content, uuid })
-  await save(result)
+  const result = await send({ ...settings, mode: 'send', period: backfillDate }, a.markdown, stillAuthorized)
+  await writePrivateAtomic(paths.receipts, backfillName, JSON.stringify({
+    ...result, status: result.status === 'forbidden' ? 'not_attempted' : result.status,
+    date: backfillDate, sha256: a.sha256, automationId: settings.automationId,
+    botId: settings.botId, appId: settings.appId, domain: settings.domain,
+    chatId: settings.chatId, at: new Date().toISOString()
+  }), true)
+  await unlink(trigger)
+  if (!canRetryBackfill(result) && result.status !== 'forbidden') await unlink(a.file)
   return result.status
 }

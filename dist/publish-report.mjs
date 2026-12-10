@@ -14,7 +14,7 @@ var FILE_LIMIT = REPORT_LIMIT * 6 + 256;
 var reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/;
 var maintenanceTestName = "maintenance-test.json";
 var maintenanceAuthorizationName = "maintenance-test-authorization.json";
-var backfillDate = "2026-12-08";
+var backfillDate = "2026-12-10";
 var backfillName = `backfill-${backfillDate}.json`;
 var backfillDraftName = `backfill-${backfillDate}.md`;
 var backfillAuthorizationName = `backfill-${backfillDate}-authorization.json`;
@@ -89,12 +89,19 @@ async function readAuthorizedBackfill(paths, settings) {
   const file = join(paths.root, backfillAuthorizationName);
   const { value } = await readPrivateJson(file, paths.uid);
   const a = value;
-  const remaining = (a?.expiresAt ?? 0) - Date.now();
-  if (!a || Object.keys(a).length !== 2 || typeof a.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.expiresAt) || remaining <= 0 || remaining > 15 * 6e4) throw new Error("invalid_backfill_authorization");
+  const now = Date.now();
+  const remaining = (a?.expiresAt ?? 0) - now;
+  if (!a || Object.keys(a).length !== 8 || a.date !== backfillDate || reportDate(now, "Asia/Shanghai") !== a.date || typeof a.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.expiresAt) || remaining <= 0 || remaining > 15 * 6e4 || a.automationId !== settings.automationId || a.botId !== settings.botId || a.appId !== settings.appId || a.domain !== settings.domain || a.chatId !== settings.chatId) {
+    throw new Error("invalid_backfill_authorization");
+  }
   const draft = await readBackfillDraft(paths);
   if (draft.sha256 !== a.sha256) throw new Error("backfill_digest_mismatch");
-  const proof = createHash("sha256").update(JSON.stringify([a.sha256, a.expiresAt, settings])).digest("hex");
+  const proof = createHash("sha256").update(JSON.stringify([a.date, a.sha256, a.expiresAt, settings])).digest("hex");
   return { ...draft, file, expiresAt: a.expiresAt, proof };
+}
+function canRetryBackfill(receipt) {
+  const status = receipt?.status;
+  return status === "rejected" || status === "not_attempted" || status === "target_unavailable" || status === "storage_unavailable" || status === "in_progress";
 }
 async function readMaintenanceAuthorization(paths) {
   const file = join(paths.root, maintenanceAuthorizationName);
@@ -161,8 +168,8 @@ async function main() {
   }
   if (process.argv.length === 3 && command === `backfill-${backfillDate}`) {
     try {
-      await readPrivateJson(join2(paths.receipts, backfillName), paths.uid);
-      throw new Error("backfill_already_consumed");
+      const receipt = await readPrivateJson(join2(paths.receipts, backfillName), paths.uid);
+      if (!canRetryBackfill(receipt.value)) throw new Error("backfill_already_consumed");
     } catch (error) {
       if (!missingFile(error)) throw error;
     }

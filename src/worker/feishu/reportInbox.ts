@@ -145,6 +145,7 @@ export async function startReportInbox(
     }, delay)
   }
 
+  const watchingSince = Date.now()
   const watcher = watch(paths.inbox, () => schedule(250))
   const stop = () => {
     controller.abort()
@@ -171,7 +172,7 @@ export async function startReportInbox(
         log('maintenance_test:unavailable')
       }
       try {
-        const result = await runReportBackfill(paths, config, deps, controller.signal)
+        const result = await runReportBackfill(paths, config, send.sendBackfill, controller.signal, watchingSince)
         if (result) log(`report_backfill:${result}`)
       } catch {
         log('report_backfill:unavailable')

@@ -11,7 +11,7 @@ const FILE_LIMIT = REPORT_LIMIT * 6 + 256
 export const reportName = /^(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json$/
 export const maintenanceTestName = 'maintenance-test.json'
 export const maintenanceAuthorizationName = 'maintenance-test-authorization.json'
-export const backfillDate = '2026-12-08'
+export const backfillDate = '2026-12-10'
 export const backfillName = `backfill-${backfillDate}.json`
 export const backfillDraftName = `backfill-${backfillDate}.md`
 export const backfillAuthorizationName = `backfill-${backfillDate}-authorization.json`
@@ -91,18 +91,34 @@ export async function readBackfillDraft(paths: ReportPaths) {
   return { markdown, sha256: createHash('sha256').update(markdown).digest('hex') }
 }
 
-export async function readAuthorizedBackfill(paths: ReportPaths, settings: unknown) {
+type BackfillTarget = {
+  automationId: string; botId: string; appId: string; domain: 'feishu' | 'lark'; chatId: string
+}
+
+export async function readAuthorizedBackfill(paths: ReportPaths, settings: BackfillTarget) {
   const file = join(paths.root, backfillAuthorizationName)
   const { value } = await readPrivateJson(file, paths.uid)
-  const a = value as { sha256: string; expiresAt: number } | null
-  const remaining = (a?.expiresAt ?? 0) - Date.now()
-  if (!a || Object.keys(a).length !== 2 || typeof a.sha256 !== 'string' ||
+  const a = value as (BackfillTarget & { date: string; sha256: string; expiresAt: number }) | null
+  const now = Date.now()
+  const remaining = (a?.expiresAt ?? 0) - now
+  if (!a || Object.keys(a).length !== 8 || a.date !== backfillDate ||
+      reportDate(now, 'Asia/Shanghai') !== a.date || typeof a.sha256 !== 'string' ||
       !/^[a-f0-9]{64}$/.test(a.sha256) || !Number.isSafeInteger(a.expiresAt) ||
-      remaining <= 0 || remaining > 15 * 60_000) throw new Error('invalid_backfill_authorization')
+      remaining <= 0 || remaining > 15 * 60_000 ||
+      a.automationId !== settings.automationId || a.botId !== settings.botId ||
+      a.appId !== settings.appId || a.domain !== settings.domain || a.chatId !== settings.chatId) {
+    throw new Error('invalid_backfill_authorization')
+  }
   const draft = await readBackfillDraft(paths)
   if (draft.sha256 !== a.sha256) throw new Error('backfill_digest_mismatch')
-  const proof = createHash('sha256').update(JSON.stringify([a.sha256, a.expiresAt, settings])).digest('hex')
+  const proof = createHash('sha256').update(JSON.stringify([a.date, a.sha256, a.expiresAt, settings])).digest('hex')
   return { ...draft, file, expiresAt: a.expiresAt, proof }
+}
+
+export function canRetryBackfill(receipt: unknown) {
+  const status = (receipt as { status?: unknown } | null)?.status
+  return status === 'rejected' || status === 'not_attempted' || status === 'target_unavailable' ||
+    status === 'storage_unavailable' || status === 'in_progress'
 }
 
 type Authorization = {

@@ -16,6 +16,8 @@ type VerifiedAutomationRun = Readonly<{
   scheduledFor: number
 }>
 
+type DailyTarget = { automationId: string; period: string }
+
 type Policy = {
   botId: string
   appId: string
@@ -112,10 +114,10 @@ function readLedger(raw: unknown): Ledger | undefined {
 export function createScheduledReportSender(deps: BindingDeps & {
   host: OrcaWorkerApi['host']
   loadPolicies?: () => Promise<unknown>
-}): (run: VerifiedAutomationRun | null, input: unknown) => Promise<Result> {
+}) {
   const active = new Set<string>()
 
-  return async (run, input) => {
+  async function sendScheduled(run: VerifiedAutomationRun | null, input: unknown): Promise<Result> {
     const now = Date.now()
     if (run?.host !== 'local' || !run.automationId ||
         !Number.isSafeInteger(run.scheduledFor) || run.scheduledFor <= 0 ||
@@ -144,17 +146,33 @@ export function createScheduledReportSender(deps: BindingDeps & {
     const period = policy && reportPeriod(run.scheduledFor, policy.timezone)
     if (!policy || !period) return { status: 'forbidden' }
 
+    return deliver({ automationId: run.automationId, period }, policy, content)
+  }
+
+  async function sendBackfill(
+    target: DailyTarget & Policy, markdown: string, stillAuthorized: () => Promise<boolean>
+  ): Promise<Result> {
+    if (target.mode !== 'send') return { status: 'forbidden' }
+    const content = buildMarkdownPost(markdown)
+    if (Buffer.byteLength(content) > 24_000) return { status: 'invalid_input' }
+    return deliver(target, target, content, stillAuthorized)
+  }
+
+  async function deliver(
+    { automationId, period }: DailyTarget, policy: Policy, content: string,
+    stillAuthorized?: () => Promise<boolean>
+  ): Promise<Result> {
     const { botId, appId, domain, chatId } = policy
     const boundClient = () => getBoundGroupClient(deps, policy)
     if (!boundClient()) return { status: 'target_unavailable' }
     if (policy.mode === 'dry_run') return { status: 'dry_run', period, botId, appId, chatId }
 
-    const uuid = createHash('sha256').update(`fab:daily:v1:${run.automationId}:${period}`)
+    const uuid = createHash('sha256').update(`fab:daily:v1:${automationId}:${period}`)
       .digest('hex').slice(0, 36)
-    if (active.has(run.automationId)) return { status: 'in_progress', uuid }
-    active.add(run.automationId)
+    if (active.has(automationId)) return { status: 'in_progress', uuid }
+    active.add(automationId)
     const ledgerKey = `fab:scheduled-report-ledger:v1:${createHash('sha256')
-      .update(run.automationId).digest('hex')}`
+      .update(automationId).digest('hex')}`
     const save = (value: Ledger) =>
       callHostWithRetry(() => deps.host.call('storage.set', { key: ledgerKey, value }))
 
@@ -165,17 +183,17 @@ export function createScheduledReportSender(deps: BindingDeps & {
       if (prior && prior.period > period) return { status: 'older_period', uuid }
       if (prior?.period === period) {
         if (prior.status === 'sent') return { status: 'duplicate', uuid, message_id: prior.message_id }
-        if (prior.status === 'rejected') {
-          return { status: 'rejected', uuid, feishuCode: prior.feishuCode }
-        }
-        return { status: 'delivery_unknown', uuid }
+        if (prior.status === 'pending') return { status: 'delivery_unknown', uuid }
+        if (!stillAuthorized) return { status: 'rejected', uuid, feishuCode: prior.feishuCode }
       }
+      if (stillAuthorized && !await stillAuthorized()) return { status: 'forbidden' }
 
       // After a crash at any point from this write onwards, repeat invocations
       // must leave the cycle alone. Feishu's UUID window is only one hour.
       await save({ period, status: 'pending' })
+      if (stillAuthorized && !await stillAuthorized()) return { status: 'delivery_unknown', uuid }
       const client = boundClient()
-      if (!client) return { status: 'target_unavailable' }
+      if (!client) return stillAuthorized ? { status: 'delivery_unknown', uuid } : { status: 'target_unavailable' }
       const result = await sendScheduledMarkdownPost(client, { chatId, content, uuid })
       if (result.status === 'delivery_unknown') return { ...result, uuid }
       const receiptSaved = await save({ period, ...result }).then(() => true, () => false)
@@ -183,7 +201,9 @@ export function createScheduledReportSender(deps: BindingDeps & {
     } catch {
       return { status: 'storage_unavailable' }
     } finally {
-      active.delete(run.automationId)
+      active.delete(automationId)
     }
   }
+
+  return Object.assign(sendScheduled, { sendBackfill })
 }
